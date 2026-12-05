@@ -41,7 +41,12 @@ async function registerOrigin(tabId: number, origin: string): Promise<WorkerToPa
 }
 
 // Clicking the toolbar icon opens the side panel (and, being a toolbar click, grants `activeTab` for that tab so the panel can see its address).
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+// An explicit click handler rather than `openPanelOnActionClick`, which some Chromium builds ignore when the icon is clicked from the extensions menu.
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined);
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.id === undefined) return;
+  chrome.sidePanel.open({ tabId: tab.id }).catch(() => undefined); // must be called straight from the click (a user gesture)
+});
 
 const NO_RECEIVER = /Receiving end does not exist/i;
 const RECEIVER_RETRIES = 10;

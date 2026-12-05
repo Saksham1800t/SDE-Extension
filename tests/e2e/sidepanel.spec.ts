@@ -3,13 +3,14 @@
 import { test, expect } from './fixtures';
 import { openSite } from './helpers';
 
-test('manifest opens the side panel from the toolbar icon', async ({ serviceWorker }) => {
+test('toolbar icon click opens the side panel', async ({ serviceWorker }) => {
   const m = await serviceWorker.evaluate(() => chrome.runtime.getManifest());
   expect(m.side_panel?.default_path).toBe('src/devtools/panel/panel.html');
   expect(m.action?.default_title).toBeTruthy();
   expect(m.permissions).toEqual(expect.arrayContaining(['sidePanel', 'activeTab']));
   const behavior = await serviceWorker.evaluate(() => chrome.sidePanel.getPanelBehavior());
-  expect(behavior.openPanelOnActionClick).toBe(true);
+  expect(behavior.openPanelOnActionClick).toBe(false); // opened by an explicit click handler instead (see the service worker)
+  expect(await serviceWorker.evaluate(() => chrome.action.onClicked.hasListeners())).toBe(true);
 });
 
 test('the side panel audits the active tab and clears when you switch to another site', async ({ context, extensionId, serviceWorker, siteOrigin }) => {
