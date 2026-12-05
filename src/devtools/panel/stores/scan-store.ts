@@ -233,6 +233,16 @@ export function createScanStore({ createWorker, frameGraceMs = 400, timeoutMs = 
       set({ status: 'error', error: message });
     },
 
+    /** Back to "nothing scanned yet", for a panel that now looks at another tab or page (the side panel follows the active tab). */
+    reset(): void {
+      clearTimers();
+      clearAxeTimers();
+      sid = null; // chunks of the scan that was running are now stale and are dropped
+      worker?.postMessage({ kind: 'reset' });
+      state = IDLE;
+      listeners.forEach((l) => l());
+    },
+
     dispose(): void {
       clearTimers();
       clearAxeTimers();

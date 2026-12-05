@@ -40,6 +40,9 @@ async function registerOrigin(tabId: number, origin: string): Promise<WorkerToPa
   return permissionStatus(origin);
 }
 
+// Clicking the toolbar icon opens the side panel (and, being a toolbar click, grants `activeTab` for that tab so the panel can see its address).
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+
 const NO_RECEIVER = /Receiving end does not exist/i;
 const RECEIVER_RETRIES = 10;
 const RECEIVER_RETRY_MS = 150;

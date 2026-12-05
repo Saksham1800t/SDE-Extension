@@ -9,22 +9,29 @@ in the repository root is the source of truth; `tests/analyzers/store-docs.test.
 |---|---|---|
 | `storage` | permission | Reads the per-site exclusion list from `chrome.storage.local` (`uilint.exclusions`), so you can tell the extension to skip areas such as cookie banners. v0.1 only **reads** this key. |
 | `scripting` | permission | Registers and injects the content script (`chrome.scripting.registerContentScripts` / `executeScript`) on origins **you** granted, and on no others. |
+| `sidePanel` | permission | Shows the report in the browser's side panel, opened by the toolbar icon, so you do not have to open DevTools. It adds no access to any page. |
+| `activeTab` | permission | Chrome gives an extension the address of a tab only after you click the toolbar icon on it. The side panel uses that one grant to learn which **site** the tab shows, so it can ask you to enable scanning for it. It lasts until you leave or reload the tab and by itself lets the extension read nothing else from the page. |
 | `debugger` | optional permission | Declared for the later CDP features (matched styles, forced states, emulation). **v0.1 never requests or uses it.** When a later version does, it asks on first use and explains the "is debugging this browser" bar first. |
 | `<all_urls>` | optional host permission | Only the ceiling that makes per-origin requests possible. The extension has **no** host access until you grant a specific origin. |
 
-There are no `tabs`, `activeTab`, `webRequest`, `cookies`, `history`, `downloads`, `clipboardRead` or `clipboardWrite` permissions, and no
-broad `host_permissions`. Nothing is requested at install time that triggers a warning beyond the manifest's `storage` and `scripting`.
+There are no `tabs`, `webRequest`, `cookies`, `history`, `downloads`, `clipboardRead` or `clipboardWrite` permissions, and no
+broad `host_permissions`. Nothing in the manifest triggers an install-time warning about reading your sites.
 
-### Why not `activeTab`?
+### Why `activeTab` is declared
 
-`activeTab` is granted only by a toolbar, context-menu or keyboard-shortcut gesture. Opening DevTools is none of those, so it would
-never apply to a DevTools panel.
+`activeTab` is granted only by a toolbar, context-menu or keyboard-shortcut gesture. Opening DevTools is none of those, so it never applies to the
+DevTools panel (which reads the origin another way, below). It is declared for the **side panel**: clicking the toolbar icon is such a gesture.
+The extension uses it only to read the tab's address; scanning still needs the per-site grant described below.
 
 ## Requested at runtime
 
 ### Before any grant: the origin read
 
-DevTools panels cannot use the `tabs` API without a host grant, so the panel learns which site is inspected by running one fixed, read-only
+In the **side panel**, the origin comes from the active tab's address, which Chrome shows after you click the toolbar icon on that tab (`activeTab`). If the panel
+is open on a tab you have not clicked the icon on, it says so and asks you to click it. The panel follows the active tab: switching tabs or sites clears the
+previous results and any highlight.
+
+In **DevTools**, panels cannot use the `tabs` API without a host grant, so the panel learns which site is inspected by running one fixed, read-only
 expression through DevTools' own `chrome.devtools.inspectedWindow.eval('location.origin')`. It needs no manifest permission, reads only
 the origin, and is the only dynamic evaluation in the extension (a test pins it).
 

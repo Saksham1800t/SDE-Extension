@@ -7,26 +7,9 @@ import { btnPrimary, btnSecondary, RefreshIcon } from './components/ui';
 import { overlayStore } from './stores/overlay-store';
 import { reviewStore } from './stores/review-store';
 import { scanStore } from './stores/scan-store';
+import { resolveTarget, targetSource, watchActiveTab, type Target } from './target';
 
 type Status = 'connecting' | 'connected' | 'disconnected';
-
-/** Panel runs inside DevTools; the e2e harness opens it as a plain tab with ?tabId=&origin=. */
-function inspectedTabId(): number {
-  const fromQuery = new URLSearchParams(location.search).get('tabId');
-  return fromQuery ? Number(fromQuery) : chrome.devtools.inspectedWindow.tabId;
-}
-
-function inspectedOrigin(): Promise<string | null> {
-  const fromQuery = new URLSearchParams(location.search).get('origin');
-  if (fromQuery) return Promise.resolve(fromQuery);
-  return new Promise((resolve) => {
-    // The only eval in the extension: DevTools runs this fixed, read-only literal in the inspected page to learn
-    // which site is open (before access is granted the panel cannot ask the tabs API). outbound-guard.test.ts pins it.
-    chrome.devtools.inspectedWindow.eval('location.origin', (result: unknown, exc?: unknown) => {
-      resolve(!exc && typeof result === 'string' ? result : null);
-    });
-  });
-}
 
 /** Follows the DevTools theme when the panel runs inside DevTools, the system setting otherwise (a plain tab, the tests). */
 function useTheme(): void {
@@ -50,6 +33,7 @@ export function App() {
   const [status, setStatus] = useState<Status>('connecting');
   const [gate, setGate] = useState<GateState>({ origin: null, granted: false, registered: false });
   const portRef = useRef<chrome.runtime.Port | null>(null);
+  const tabIdRef = useRef(0);
   const scan = useSyncExternalStore(scanStore.subscribe, scanStore.getState);
   const overlay = useSyncExternalStore(overlayStore.subscribe, overlayStore.getState);
   const review = useSyncExternalStore(reviewStore.subscribe, reviewStore.getState);
@@ -57,10 +41,9 @@ export function App() {
   const send = useCallback((m: PanelToWorker) => portRef.current?.postMessage(m), []);
 
   useEffect(() => {
-    const tabId = inspectedTabId();
+    const source = targetSource();
     const port = chrome.runtime.connect({ name: PORT_NAME });
     portRef.current = port;
-    overlayStore.bind((m) => port.postMessage(m), tabId);
     port.onMessage.addListener((raw: unknown) => {
       if (!isWorkerToPanel(raw)) return; // unknown messages are dropped
       switch (raw.kind) {
@@ -85,12 +68,31 @@ export function App() {
       }
     });
     port.onDisconnect.addListener(() => setStatus('disconnected'));
-    port.postMessage({ kind: 'ping', tabId } satisfies PanelToWorker);
-    void inspectedOrigin().then((origin) => {
-      setGate((g) => ({ ...g, origin }));
-      if (origin) port.postMessage({ kind: 'permission/check', tabId, origin } satisfies PanelToWorker);
-    });
+
+    // The target is fixed in DevTools and in the tests; in the side panel it follows the active tab and page.
+    let current: Target | null = null;
+    let disposed = false;
+    const refresh = async () => {
+      const next = await resolveTarget(source);
+      if (disposed || !next) return;
+      if (current && current.tabId === next.tabId && current.origin === next.origin && current.needsActivation === next.needsActivation) return;
+      const first = current === null;
+      current = next;
+      // Another tab or site: nothing from the previous one may stay on screen or on that page.
+      overlayStore.clear();
+      reviewStore.close();
+      scanStore.reset();
+      overlayStore.bind((m) => port.postMessage(m), next.tabId);
+      tabIdRef.current = next.tabId;
+      setGate({ origin: next.origin, granted: false, registered: false, needsActivation: next.needsActivation });
+      if (first) port.postMessage({ kind: 'ping', tabId: next.tabId } satisfies PanelToWorker);
+      if (next.origin) port.postMessage({ kind: 'permission/check', tabId: next.tabId, origin: next.origin } satisfies PanelToWorker);
+    };
+    void refresh();
+    const unwatch = source === 'sidepanel' ? watchActiveTab(() => void refresh()) : () => undefined;
     return () => {
+      disposed = true;
+      unwatch();
       overlayStore.clear(); // never leave an outline on the page after the panel goes away
       port.disconnect();
     };
@@ -105,12 +107,13 @@ export function App() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <img src="/icons/icon-48.png" alt="" width={30} height={30} className="h-[30px] w-[30px] shrink-0 rounded-lg shadow-[0_2px_10px_var(--accent-glow)]" />
-            <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
               <h1 className="text-md font-bold leading-tight tracking-tight">SDE-Deslop</h1>
-              <p className="inline-flex items-center gap-1.5 text-xs text-fg-2" data-testid="sw-status">
+              {/* Connection state is a dot with a tooltip; the words are for screen readers and tests only. */}
+              <span className="inline-flex" data-testid="sw-status" title={`Service worker: ${status}`}>
                 <span className={`h-[7px] w-[7px] shrink-0 rounded-full ${STATUS_DOT[status]}`} aria-hidden="true" />
-                Service worker: {status}
-              </p>
+                <span className="sr-only">Service worker: {status}</span>
+              </span>
             </div>
           </div>
           {ready && (
@@ -126,7 +129,7 @@ export function App() {
                 onClick={() => {
                   overlayStore.clear(); // the elements may be gone after a rescan
                   reviewStore.close();
-                  scanStore.begin(send, inspectedTabId());
+                  scanStore.begin(send, tabIdRef.current);
                 }}
                 className={btnPrimary}
               >
@@ -153,7 +156,7 @@ export function App() {
         <HealthReportView scan={scan} />
       ) : (
         <div className="thin-scroll flex flex-1 flex-col overflow-y-auto p-4">
-          <PermissionGate state={gate} onRegister={(origin) => send({ kind: 'permission/register', tabId: inspectedTabId(), origin })} />
+          <PermissionGate state={gate} onRegister={(origin) => send({ kind: 'permission/register', tabId: tabIdRef.current, origin })} />
         </div>
       )}
       {review.draft && <PayloadReviewModal draft={review.draft} onClose={reviewStore.close} />}

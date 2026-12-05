@@ -127,7 +127,7 @@ describe('no other path exists (source scan)', () => {
     // chrome.devtools.inspectedWindow.eval runs a string in the INSPECTED page. It is used only to learn which
     // site is open before access is granted (the panel has no tabs permission). Any other use must be reviewed.
     const uses = files.flatMap((f) => [...f.src.matchAll(/\.eval\s*\(\s*([^,)]*)/g)].map((m) => `${f.rel}: ${m[1]!.trim()}`));
-    expect(uses).toEqual(["devtools/panel/App.tsx: 'location.origin'"]);
+    expect(uses).toEqual(["devtools/panel/target.ts: 'location.origin'"]);
   });
 
   it('the prompt builder cannot send anything: it imports neither the sender nor the gate', () => {

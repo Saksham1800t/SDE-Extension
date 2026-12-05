@@ -6,17 +6,17 @@ _Version 0.1.0. Applies to the extension as built from this repository._
 
 - The extension runs entirely in your browser. There is **no server, no account, no analytics and no telemetry**.
 - It makes **no network requests** of its own. v0.1 has no AI provider integration and no update ping beyond the browser's own extension updates.
-- Page data is processed in memory and discarded when you close DevTools or reload. It is not stored.
+- Page data is processed in memory and discarded when you close DevTools or the side panel, switch tabs, or reload. It is not stored.
 - The only way data leaves your machine is the **Copy Prompt** button, which copies text to your clipboard after you have read and optionally
   edited it. What you paste it into afterward (an AI tool, a ticket) is outside the extension.
 
 ## What the extension reads
 
-**Before you grant anything**, while the panel is open, it asks DevTools for the site's origin (scheme, host and port) by evaluating the fixed
+**Before you grant anything**, while the panel is open, it learns the site's origin. In the side panel it reads the active tab's address (Chrome allows that after you click the toolbar icon on the tab). In DevTools it asks DevTools for the origin (scheme, host and port) by evaluating the fixed
 text `location.origin` in the inspected page with DevTools' own `inspectedWindow.eval`. That is how the permission prompt knows which site to
 name. The result stays in the panel; nothing else is read from a page that has not been enabled.
 
-Only on sites where you pressed **Enable scanning**, and only while DevTools is open on that tab:
+Only on sites where you pressed **Enable scanning**, and only while the panel is open on that tab:
 
 - the structure of the page: tag names, roles, class and id names (to build selectors), element sizes and positions;
 - a fixed subset of **computed styles** (colours, spacing, typography, borders, shadows, overflow and similar);

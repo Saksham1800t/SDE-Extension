@@ -16,7 +16,7 @@ Developer Tools
 
 ## Detailed description
 
-Open DevTools, choose the **SDE-Deslop** panel, and grant access to the site you are inspecting. SDE-Deslop scans the rendered page and tells you where
+Click the toolbar icon to open the side panel (or open DevTools and choose the **SDE-Deslop** panel), and grant access to the site you are inspecting. SDE-Deslop scans the rendered page and tells you where
 the interface drifts from itself.
 
 **What it finds**
@@ -38,7 +38,7 @@ the interface drifts from itself.
 
 ## Single-purpose statement
 
-Audits the visual design, accessibility and layout of the web page open in DevTools and reports the findings in a DevTools panel.
+Audits the visual design, accessibility and layout of the web page you are viewing and reports the findings in the browser's side panel or a DevTools panel.
 
 ## Permission justifications (paste into the "Privacy practices" tab)
 
@@ -46,6 +46,8 @@ Audits the visual design, accessibility and layout of the web page open in DevTo
 |---|---|
 | `storage` | Reads the user's per-site exclusion list from local extension storage. |
 | `scripting` | Registers and injects the scanner on sites the user explicitly enabled. |
+| `sidePanel` | Shows the report in the browser's side panel, opened from the toolbar icon. |
+| `activeTab` | Lets the side panel learn which site the current tab shows after the user clicks the toolbar icon, so it can ask the user to enable scanning for that site. |
 | `debugger` (optional) | Not used in this version. Reserved for opt-in features that need Chrome DevTools Protocol access; will be requested only on first use. |
 | Host access (optional, `<all_urls>`) | Requested one site at a time when the user presses "Enable scanning". Needed to read the page's DOM and computed styles. |
 | Remote code | None. All code is bundled. |

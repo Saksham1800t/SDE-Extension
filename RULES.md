@@ -32,7 +32,7 @@ Before you call any task done, run `npm run typecheck && npm run lint && npm tes
 3. **Analyzers are pure.** Code in `src/analyzers/**` must not import Chrome APIs or touch `document`/`window`. It takes a `PageSnapshot` in and returns data. ESLint enforces this with `no-restricted-globals` and `no-restricted-imports` on that folder.
 4. **Every outbound payload goes through review.** Clipboard and AI send functions accept only the branded `ReviewedPayload` type, and only `PayloadReviewModal` can create one. Don't add another way to make it.
 5. **Never activate page controls** (Enter/Space/click) unless it's the guarded, opt-in, dev-origin-only flow in PLAN §8.6.
-6. **Least privilege.** Don't add entries to `permissions` in `manifest.json`. Host access uses runtime `chrome.permissions.request` for each origin. `debugger` is optional.
+6. **Least privilege.** Don't add entries to `permissions` in `manifest.json` beyond `storage`, `scripting`, `sidePanel` and `activeTab` (the last two exist for the side panel; docs/PERMISSIONS.md says why). Host access uses runtime `chrome.permissions.request` for each origin. `debugger` is optional.
 7. **CDP sessions:** attach in `try`, detach in `finally`, and never stay attached between features (PLAN §7.3).
 8. **Don't guess.** When a check can't be decided, return `outcome: 'needs-review'` or provenance `'unknown'`. `needs-review` is never scored.
 9. **Store secrets in `chrome.storage.local` only.** Never `sync`, never page `localStorage`, never in logs or exports.
@@ -95,7 +95,7 @@ Add to the commands list: `npm run store:icons` (regenerate icons) and `npm run 
 
 ## Known gotchas
 
-- **`activeTab` doesn't work from DevTools.** Use per-origin host permissions (already designed).
+- **`activeTab` doesn't work from DevTools.** Use per-origin host permissions (already designed). It does apply to the side panel, but only for the tab whose toolbar icon was clicked, so the side panel asks the person to click it on a tab it cannot see yet.
 - **Computed styles hide `var()`.** Token provenance must come from the stylesheet index or CDP, never from `getComputedStyle`.
 - **axe-core can't see closed shadow roots.** Use the native fallback and report the coverage.
 - **Ollama** needs `OLLAMA_ORIGINS=chrome-extension://*`, and **LM Studio** needs CORS enabled. Show the fix-it card when a probe fails.

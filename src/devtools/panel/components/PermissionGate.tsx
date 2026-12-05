@@ -6,6 +6,8 @@ export interface GateState {
   granted: boolean;
   registered: boolean;
   error?: string;
+  /** Side panel: the tab's address is hidden until the toolbar icon is clicked on it. */
+  needsActivation?: boolean;
 }
 
 interface Props {
@@ -27,9 +29,18 @@ export function OriginPill({ origin }: { origin: string }) {
 
 /** Per-origin grant (PLAN §7.2). permissions.request must run inside the click handler (user gesture). */
 export function PermissionGate({ state, onRegister }: Props) {
-  const { origin, granted, registered, error } = state;
+  const { origin, granted, registered, error, needsActivation } = state;
   const pattern = origin ? originToPattern(origin) : null;
 
+  if (needsActivation) {
+    return (
+      <StateCard icon={<ShieldIcon size={20} />} title="Open SDE-Deslop on this tab">
+        <p className="max-w-[340px] text-sm text-fg-2">
+          Chrome only tells an extension which site a tab shows after you click its toolbar icon on that tab. Click the SDE-Deslop icon once here (if the panel closes, click it again).
+        </p>
+      </StateCard>
+    );
+  }
   if (!origin || !pattern) {
     return (
       <StateCard icon={<InfoIcon size={20} />} title="Unsupported page">

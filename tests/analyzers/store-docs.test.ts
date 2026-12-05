@@ -40,7 +40,7 @@ describe('docs/PERMISSIONS.md vs manifest.json', () => {
   });
 
   it('keeps least privilege: no broad or sensitive permissions are declared', () => {
-    const banned = ['tabs', 'activeTab', 'webRequest', 'cookies', 'history', 'downloads', 'clipboardRead', 'clipboardWrite', 'management', 'nativeMessaging', 'identity'];
+    const banned = ['tabs', 'webRequest', 'cookies', 'history', 'downloads', 'clipboardRead', 'clipboardWrite', 'management', 'nativeMessaging', 'identity'];
     for (const p of [...(manifest.permissions ?? []), ...(manifest.optional_permissions ?? [])]) expect(banned).not.toContain(p);
     expect(manifest.permissions).not.toContain('debugger'); // debugger stays optional (RULES.md rule 6)
   });

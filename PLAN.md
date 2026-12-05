@@ -375,7 +375,9 @@ export interface AuditReport {
   "minimum_chrome_version": "129",
   "description": "Audit rendered pages for design-system health, component consistency, accessibility, and UI quality.",
   "devtools_page": "src/devtools/devtools.html",
-  "permissions": ["storage", "scripting"],
+  "action": { "default_title": "Open SDE-Deslop" },
+  "side_panel": { "default_path": "src/devtools/panel/panel.html" },
+  "permissions": ["storage", "scripting", "sidePanel", "activeTab"],
   "optional_permissions": ["debugger"],
   "optional_host_permissions": ["<all_urls>"],
   "background": { "service_worker": "src/background/service-worker.ts", "type": "module" }
@@ -384,7 +386,7 @@ export interface AuditReport {
 
 ### 7.2 Why this shape
 
-- **`activeTab` is not used.** It is granted only by toolbar, context-menu or shortcut gestures, never by opening DevTools.
+- **`activeTab` is used for the side panel only.** It is granted only by toolbar, context-menu or shortcut gestures, never by opening DevTools, so the DevTools panel still reads the origin with its fixed `location.origin` eval. In the side panel, clicking the toolbar icon grants `activeTab` for that tab, which is the only way to learn its address without the `tabs` permission or a host grant. Scanning still needs the per-origin host grant.
 - **Host access is requested per origin.** `chrome.permissions.request({ origins: ['https://app.example.com/*'] })` runs from a **PermissionGate** button in the panel. `<all_urls>` in `optional_host_permissions` only sets the ceiling, and the user grants exact origins.
 - **AI endpoints use the same mechanism.** The extension requests `https://api.anthropic.com/*`, `http://localhost/*` and `http://127.0.0.1/*` only when the user enables that provider.
 - **`debugger` is requested on first use of any CDP feature** (§8.7), with a plain explanation of the "is debugging this browser" infobar.
@@ -813,6 +815,9 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.3 (from Revision 3.2)
+1. **Side panel.** The report can be shown in the browser's side panel, opened from the toolbar icon, as well as in DevTools. The same panel page serves both and follows the active tab. This adds the `sidePanel` and `activeTab` permissions (§7.1, §7.2), which reverses the Revision 2 removal of `activeTab` for this one purpose. Switching tabs or sites clears the previous results and highlight. Edge: `chrome.sidePanel` support differs from Chrome's, so Edge users may need DevTools.
 
 ### Revision 3.2 (from Revision 3.1)
 1. Viewport-first scanning (§9.1a) and the budgets of §3 redefined: the 10k-node native (1.5 s) and axe (5 s) budgets apply to the first results of the viewport request; whole-page time is informational. Reason: measured in §3, the single-pass budgets cannot be met by tuning (collection has a 1.4 s floor at 4×, one axe run has a fixed cost per page).
