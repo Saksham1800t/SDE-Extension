@@ -1,1 +1,289 @@
 @import 'tailwindcss';
+
+/* SDE-Deslop panel theme: "Obsidian & Copper". Colours live in CSS variables so light and dark are one switch
+   (`data-theme` on <html>, set from the DevTools theme in App.tsx). Status colours keep WCAG AA contrast in both themes. */
+:root {
+  --bg-panel: #ffffff;
+  --bg-glass: rgb(255 255 255 / 0.88);
+  --bg-surface: #f7f5f0;
+  --bg-surface-hover: #efece4;
+  --bg-muted: #f1efe9;
+  --line: #e7e3dc;
+  --line-strong: #cec7bc;
+  --fg: #181615;
+  --fg-2: #48423d;
+  --fg-3: #69615a;
+
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --accent-fg: #ffffff;
+  --accent-soft: #fef3c7;
+  --accent-soft-fg: #92400e;
+  --accent-line: rgb(180 83 9 / 0.28);
+  --accent-glow: rgb(180 83 9 / 0.18);
+  --accent-tint: rgb(180 83 9 / 0.1);
+  --specular: rgb(255 251 235 / 0.88);
+
+  --iso-1: rgb(146 64 14 / 0.22);
+  --iso-2: rgb(217 119 6 / 0.3);
+  --iso-3: rgb(245 158 11 / 0.44);
+
+  --ok: #0f5938;
+  --ok-bg: #e6f6ee;
+  --ok-line: #adDfc6;
+  --ok-bar: #16804f;
+  --warn: #784100;
+  --warn-bg: #fef3e4;
+  --warn-line: #f5d19b;
+  --warn-bar: #d47406;
+  --err: #941919;
+  --err-bg: #feeaea;
+  --err-line: #f6b6b6;
+  --err-bar: #d62424;
+
+  --focus: #b45309;
+  --ink: #120f0d; /* tooltips */
+  --ink-fg: #f5f3ef;
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg-panel: #141210;
+  --bg-glass: rgb(20 18 16 / 0.88);
+  --bg-surface: #1d1a17;
+  --bg-surface-hover: #28241f;
+  --bg-muted: #181613;
+  --line: #302b25;
+  --line-strong: #4a4239;
+  --fg: #f5f3ef;
+  --fg-2: #d4cec5;
+  --fg-3: #a39b90;
+
+  --accent: #f59e0b;
+  --accent-hover: #fbbf24;
+  --accent-fg: #140d05;
+  --accent-soft: rgb(245 158 11 / 0.14);
+  --accent-soft-fg: #fcd34d;
+  --accent-line: rgb(245 158 11 / 0.34);
+  --accent-glow: rgb(245 158 11 / 0.24);
+  --accent-tint: rgb(245 158 11 / 0.14);
+  --specular: rgb(252 211 77 / 0.14);
+
+  --iso-1: rgb(180 83 9 / 0.28);
+  --iso-2: rgb(217 119 6 / 0.36);
+  --iso-3: rgb(245 158 11 / 0.5);
+
+  --ok: #6ee7b7;
+  --ok-bg: #102a21;
+  --ok-line: #1e4d3c;
+  --ok-bar: #34d399;
+  --warn: #fcd34d;
+  --warn-bg: #2e200d;
+  --warn-line: #593d14;
+  --warn-bar: #fbbf24;
+  --err: #fca5a5;
+  --err-bg: #331317;
+  --err-line: #63232a;
+  --err-bar: #f87171;
+
+  --focus: #fbbf24;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-panel: var(--bg-panel);
+  --color-glass: var(--bg-glass);
+  --color-surface: var(--bg-surface);
+  --color-surface-hover: var(--bg-surface-hover);
+  --color-muted: var(--bg-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-fg: var(--accent-soft-fg);
+  --color-accent-line: var(--accent-line);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-line: var(--ok-line);
+  --color-ok-bar: var(--ok-bar);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-line: var(--warn-line);
+  --color-warn-bar: var(--warn-bar);
+  --color-err: var(--err);
+  --color-err-bg: var(--err-bg);
+  --color-err-line: var(--err-line);
+  --color-err-bar: var(--err-bar);
+  --color-ink: var(--ink);
+  --color-ink-fg: var(--ink-fg);
+}
+
+/* A compact scale for a DevTools panel (the Tailwind defaults are sized for pages). */
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --text-2xs: 10px;
+  --text-2xs--line-height: 1.4;
+  --text-xs: 11px;
+  --text-xs--line-height: 1.45;
+  --text-sm: 12px;
+  --text-sm--line-height: 1.45;
+  --text-base: 13px;
+  --text-base--line-height: 1.45;
+  --text-md: 14px;
+  --text-md--line-height: 1.4;
+  --text-lg: 16px;
+  --text-lg--line-height: 1.3;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 1.1;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg-panel);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  height: 100%;
+}
+
+/* Thin scrollbars: the content scrolls inside the panel, so people need to see that it does. */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+:where(button, select, summary, textarea, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details[open] > summary .chevron {
+  transform: rotate(180deg);
+}
+
+@keyframes uilint-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(22 128 79 / 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgb(22 128 79 / 0);
+  }
+}
+@keyframes uilint-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+@keyframes uilint-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes uilint-float {
+  0%,
+  100% {
+    transform: rotateX(55deg) rotateZ(-45deg) translateZ(0);
+  }
+  50% {
+    transform: rotateX(55deg) rotateZ(-45deg) translateZ(4px);
+  }
+}
+
+.anim-enter {
+  animation: uilint-enter 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-pulse {
+  animation: uilint-pulse 2.4s ease-in-out infinite;
+}
+.anim-indeterminate {
+  animation: uilint-indeterminate 1.4s ease-in-out infinite;
+}
+
+/* The decorative DOM-layers stack on the score card. Pure CSS; it carries no data. */
+.iso-stack {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  transform-style: preserve-3d;
+  transform: rotateX(55deg) rotateZ(-45deg);
+  animation: uilint-float 4s ease-in-out infinite;
+}
+.iso-layer {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  border: 1.5px solid #d97706;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.iso-layer:nth-child(1) {
+  background: var(--iso-1);
+}
+.iso-layer:nth-child(2) {
+  background: var(--iso-2);
+  transform: translateZ(10px);
+}
+.iso-layer:nth-child(3) {
+  background: var(--iso-3);
+  border-color: #fcd34d;
+  transform: translateZ(20px);
+}
+.iso-widget:hover .iso-layer:nth-child(1) {
+  transform: translateZ(-2px);
+}
+.iso-widget:hover .iso-layer:nth-child(2) {
+  transform: translateZ(14px);
+}
+.iso-widget:hover .iso-layer:nth-child(3) {
+  transform: translateZ(30px);
+}
+
+.score-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle 190px at 30% 20%, var(--specular), transparent 72%);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+.score-card:hover::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

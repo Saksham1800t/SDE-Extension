@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import type { ScanState } from '../stores/scan-store';
 import { ComponentReport } from './ComponentReport';
 import { DiscoveryPanel } from './DiscoveryPanel';
@@ -7,28 +7,54 @@ import { reviewStore } from '../stores/review-store';
 import { buildPrompt } from '../utils/prompt-builder';
 import { IssueList } from './IssueList';
 import { ScoreHeader } from './ScoreHeader';
+import { AlertIcon, CheckCircleIcon, ClockIcon, InfoIcon, SectionTitle, StateCard, XCircleIcon } from './ui';
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded bg-neutral-100 px-3 py-1.5">
-      <div className="text-lg font-semibold tabular-nums">{value.toLocaleString()}</div>
-      <div className="text-xs text-neutral-600">{label}</div>
+    <div className="flex flex-col gap-0.5 rounded-lg border border-line bg-surface p-2.5 transition hover:-translate-y-0.5 hover:border-accent-line hover:shadow-[0_8px_20px_-8px_var(--accent-glow)]">
+      <span className="text-lg font-bold tabular-nums">{value.toLocaleString()}</span>
+      <span className="text-xs text-fg-2">{label}</span>
     </div>
   );
 }
 
 type Tab = 'health' | 'issues' | 'review' | 'components';
 
+function Banner({ tone, icon, children, testId }: { tone: 'accent' | 'warn' | 'ok'; icon: React.ReactNode; children: React.ReactNode; testId?: string }) {
+  const cls = tone === 'warn' ? 'border-warn-line bg-warn-bg text-warn' : tone === 'ok' ? 'border-ok-line bg-ok-bg text-ok' : 'border-accent-line bg-accent-soft text-accent-soft-fg';
+  return (
+    <p className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${cls}`} role="status" {...(testId ? { 'data-testid': testId } : {})}>
+      <span className="mt-px shrink-0">{icon}</span>
+      <span>{children}</span>
+    </p>
+  );
+}
+
 /** Renders whatever the analysis worker has so far; partial results are labelled, never hidden. */
 export function HealthReportView({ scan }: { scan: ScanState }) {
   const [tab, setTab] = useState<Tab>('health');
+  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const { status, result, scannedElements, error, axe } = scan;
 
   if (status === 'error') {
-    return <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-red-800">{error}</p>;
+    return (
+      <div className="flex flex-1 flex-col p-4">
+        <div role="alert">
+          <StateCard icon={<XCircleIcon size={20} />} tone="err" title="Scan interrupted">
+            <p className="max-w-[340px] text-sm text-fg-2">{error}</p>
+          </StateCard>
+        </div>
+      </div>
+    );
   }
   if (status === 'idle') {
-    return <p className="text-neutral-600">Press “Scan page” to audit this page.</p>;
+    return (
+      <div className="flex flex-1 flex-col p-4">
+        <StateCard icon={<InfoIcon size={20} />} title="Ready to scan">
+          <p className="max-w-[340px] text-sm text-fg-2">Press “Scan page” to audit this page.</p>
+        </StateCard>
+      </div>
+    );
   }
 
   const report = result?.report;
@@ -47,67 +73,92 @@ export function HealthReportView({ scan }: { scan: ScanState }) {
     { id: 'review', label: 'Needs review', count: report?.needsReview.length ?? 0 },
     { id: 'components', label: 'Components', count: report?.clusters.length ?? 0 },
   ];
+  const onTabKey = (e: KeyboardEvent, i: number) => {
+    const next = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length : null;
+    if (next === null) return;
+    e.preventDefault();
+    const id = tabs[next]!.id;
+    setTab(id);
+    tabRefs.current[id]?.focus();
+  };
 
   return (
-    <div className="space-y-3" data-testid="health-report" data-partial={status === 'scanning' ? 'true' : 'false'} data-coverage={result?.coverage ?? 'pending'} data-a11y={axe.status}>
-      <p className="text-xs text-neutral-700" role="status" data-testid="scan-status">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="health-report" data-partial={status === 'scanning' ? 'true' : 'false'} data-coverage={result?.coverage ?? 'pending'} data-a11y={axe.status}>
+      <p className="border-b border-line px-4 py-1.5 text-xs font-medium" role="status" aria-live="polite" data-testid="scan-status">
         {viewportOnly
           ? `Viewport checked · ${scannedElements.toLocaleString()} elements so far. Scanning the rest of the page…`
           : status === 'scanning'
             ? `Scanning… ${scannedElements.toLocaleString()} elements so far`
             : `Scan complete · ${scannedElements.toLocaleString()} elements`}
       </p>
-      {viewportOnly && (
-        <p className="rounded border border-sky-300 bg-sky-50 p-2 text-xs text-sky-900" role="status" data-testid="coverage-note">
-          Preliminary: this report covers what is on screen. Component groups, the palette and page-wide layout checks are re-evaluated when the full scan finishes, so some findings may change or disappear.
-        </p>
-      )}
-      {a11yRunning && (
-        <p className="text-xs text-neutral-700" role="status" data-testid="a11y-status">Accessibility checks running… the score is provisional until they finish.</p>
-      )}
-      {axe.status === 'unavailable' && (
-        <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900" role="status" data-testid="a11y-status">
-          Accessibility checks (axe-core) did not complete{axe.error ? `: ${axe.error}` : ''}. The score covers layout and components only.
-        </p>
-      )}
-      {axe.status === 'done' && <p className="sr-only" data-testid="a11y-status">Accessibility checks complete.</p>}
 
-      {!report ? (
-        <p className="text-neutral-600">Analysing…</p>
-      ) : (
-        <>
-          <div role="tablist" aria-label="Report sections" className="flex gap-1 border-b border-neutral-200">
-            {tabs.map((t) => (
+      {report && (
+        <div role="tablist" aria-label="Report sections" className="thin-scroll z-10 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line bg-glass px-3 backdrop-blur">
+          {tabs.map((t, i) => {
+            const selected = tab === t.id;
+            return (
               <button
                 key={t.id}
+                ref={(el) => void (tabRefs.current[t.id] = el)}
                 role="tab"
                 id={`tab-${t.id}`}
-                aria-selected={tab === t.id}
+                aria-selected={selected}
                 aria-controls={`panel-${t.id}`}
+                tabIndex={selected ? 0 : -1}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`-mb-px border-b-2 px-3 py-1.5 text-sm ${tab === t.id ? 'border-neutral-900 font-medium' : 'border-transparent text-neutral-600 hover:text-neutral-900'}`}
+                onKeyDown={(e) => onTabKey(e, i)}
+                className={`-mb-px inline-flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-sm font-semibold transition-colors ${selected ? 'border-accent text-accent' : 'border-transparent text-fg-2 hover:text-fg'}`}
               >
                 {t.label}
-                {t.count !== undefined && <span className="ml-1 text-xs text-neutral-600" data-testid={`count-${t.id}`}>({t.count})</span>}
+                {t.count !== undefined && (
+                  <span className={`rounded-full border px-1.5 text-xs font-semibold ${selected ? 'border-accent-line bg-accent-soft text-accent-soft-fg' : 'border-line bg-surface text-fg-2'}`} data-testid={`count-${t.id}`}>{t.count}</span>
+                )}
               </button>
-            ))}
-          </div>
+            );
+          })}
+        </div>
+      )}
 
-          <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="space-y-3">
+      <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+        {viewportOnly && (
+          <Banner tone="accent" icon={<ClockIcon size={16} />} testId="coverage-note">
+            Preliminary: this report covers what is on screen. Component groups, the palette and page-wide layout checks are re-evaluated when the full scan finishes, so some findings may change or disappear.
+          </Banner>
+        )}
+        {a11yRunning && (
+          <Banner tone="accent" icon={<ClockIcon size={16} />} testId="a11y-status">Accessibility checks running… the score is provisional until they finish.</Banner>
+        )}
+        {axe.status === 'unavailable' && (
+          <Banner tone="warn" icon={<AlertIcon size={16} />} testId="a11y-status">
+            Accessibility checks (axe-core) did not complete{axe.error ? `: ${axe.error}` : ''}. The score covers layout and components only.
+          </Banner>
+        )}
+        {axe.status === 'done' && <p className="sr-only" data-testid="a11y-status">Accessibility checks complete.</p>}
+        {axe.status === 'done' && status === 'done' && report && failing.length === 0 && (
+          <Banner tone="ok" icon={<CheckCircleIcon size={16} />}>Clean pass. All active accessibility, layout and component checks passed.</Banner>
+        )}
+
+        {!report ? (
+          <p className="text-fg-2">Analysing…</p>
+        ) : (
+          <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="anim-enter flex flex-col gap-4" key={tab}>
             {tab === 'health' && result && (
               <>
                 <ScoreHeader report={report} partial={result.partial} viewportOnly={viewportOnly} a11yStatus={axe.status === 'idle' && status === 'done' ? 'running' : axe.status} />
-                <div className="flex flex-wrap gap-2" data-testid="coverage">
-                  <Stat label="elements" value={result.stats.scannedElements} />
-                  <Stat label="visible" value={result.stats.visibleElements} />
-                  <Stat label="frames" value={result.stats.framesScanned} />
-                  <Stat label="closed shadow roots" value={result.stats.closedShadowRootsScanned} />
-                  <Stat label="excluded subtrees" value={result.stats.excludedSubtrees} />
-                  <Stat label="checked by axe-core" value={report.coverage.a11yCoverage.axeElements} />
+                <div className="space-y-2">
+                  <SectionTitle>Scan coverage</SectionTitle>
+                  <div className="grid grid-cols-3 gap-2" data-testid="coverage">
+                    <Stat label="elements" value={result.stats.scannedElements} />
+                    <Stat label="visible" value={result.stats.visibleElements} />
+                    <Stat label="frames" value={result.stats.framesScanned} />
+                    <Stat label="closed shadow roots" value={result.stats.closedShadowRootsScanned} />
+                    <Stat label="excluded subtrees" value={result.stats.excludedSubtrees} />
+                    <Stat label="checked by axe-core" value={report.coverage.a11yCoverage.axeElements} />
+                  </div>
                 </div>
                 {report.coverage.a11yCoverage.nativeFallbackElements > 0 && (
-                  <p className="text-xs text-neutral-700" data-testid="fallback-note">
+                  <p className="rounded-lg border border-line bg-surface p-3 text-sm text-fg-2" data-testid="fallback-note">
                     {report.coverage.a11yCoverage.nativeFallbackElements} text element{report.coverage.a11yCoverage.nativeFallbackElements === 1 ? '' : 's'} inside closed shadow roots
                     {report.coverage.a11yCoverage.nativeFallbackElements === 1 ? ' was' : ' were'} checked for color contrast only. axe-core cannot enter closed roots, so ARIA, names and other rules are <strong>not covered</strong> there.
                   </p>
@@ -119,8 +170,8 @@ export function HealthReportView({ scan }: { scan: ScanState }) {
             {tab === 'review' && <IssueList mode="review" issues={report.needsReview} />}
             {tab === 'components' && <ComponentReport clusters={report.clusters} onCopyCluster={reviewCluster} />}
           </div>
-        </>
-      )}
+        )}
+      </div>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { findSecrets, redactText } from '../../../content/redactor';
 import { copyReviewedPayload } from '../utils/outbound';
 import { estimateTokens, type DraftPayload } from '../utils/prompt-builder';
 import { mintReviewedPayload } from '../utils/reviewed-payload';
+import { btnPrimary, btnSecondary, LockIcon } from './ui';
 
 interface Props {
   draft: DraftPayload;
@@ -42,17 +43,17 @@ export function PayloadReviewModal({ draft, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" data-testid="review-backdrop">
-      <div role="dialog" aria-modal="true" aria-labelledby="review-title" className="flex max-h-full w-full max-w-3xl flex-col gap-3 rounded-lg bg-white p-4 shadow-xl" data-testid="review-modal">
-        <div>
-          <h2 id="review-title" className="text-base font-semibold">Review before copying</h2>
-          <p className="text-xs text-neutral-700">
+    <div className="fixed inset-0 z-50 flex items-end bg-[rgb(11_10_9/0.62)] p-3 backdrop-blur-sm" data-testid="review-backdrop">
+      <div role="dialog" aria-modal="true" aria-labelledby="review-title" className="anim-enter thin-scroll mx-auto flex max-h-full w-full max-w-3xl flex-col gap-3 overflow-y-auto rounded-xl border border-accent-line bg-panel p-4 shadow-[0_-12px_32px_rgb(11_10_9/0.38)]" data-testid="review-modal">
+        <div className="space-y-1">
+          <h2 id="review-title" className="flex items-center gap-2 text-md font-bold"><LockIcon size={15} />Review before copying</h2>
+          <p className="text-sm text-fg-2">
             This is exactly what will be copied to your clipboard. Edit anything you do not want to share. Redaction is best-effort, so please read it.
           </p>
         </div>
 
         {draft.redactions.length > 0 && (
-          <p className="rounded bg-neutral-100 p-2 text-xs text-neutral-800" data-testid="redaction-note">
+          <p className="rounded-lg border border-line bg-surface p-2 text-xs text-fg-2" data-testid="redaction-note">
             Already masked while building this prompt: {draft.redactions.map((r) => `${r.count} ${r.kind}`).join(', ')}.
           </p>
         )}
@@ -67,20 +68,20 @@ export function PayloadReviewModal({ draft, onClose }: Props) {
           spellCheck={false}
           aria-label="Prompt to copy"
           data-testid="review-text"
-          className="min-h-64 flex-1 resize-y rounded border border-neutral-300 p-2 font-mono text-xs"
+          className="thin-scroll min-h-40 flex-1 resize-y rounded-lg border border-line-strong bg-surface p-3 font-mono text-xs leading-normal text-fg"
         />
 
-        <p className="text-xs text-neutral-600" data-testid="review-meta">
+        <p className="text-xs text-fg-3" data-testid="review-meta">
           {draft.itemCount} item{draft.itemCount === 1 ? '' : 's'} · about {estimateTokens(text).toLocaleString()} tokens · {text.length.toLocaleString()} characters{edited ? ' · edited' : ''}
         </p>
 
         {secrets.length > 0 && (
-          <div role="alert" className="space-y-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900" data-testid="secret-warning">
+          <div role="alert" className="space-y-2 rounded-lg border border-warn-line bg-warn-bg p-2.5 text-xs text-warn" data-testid="secret-warning">
             <p>
               <strong>This text still looks like it contains:</strong> {secrets.map((s) => `${s.count} ${s.kind}`).join(', ')}.
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={() => setText(redactText(text))} className="rounded border border-amber-400 bg-white px-2 py-0.5 hover:bg-amber-100" data-testid="redact-now">
+              <button type="button" onClick={() => setText(redactText(text))} className="rounded border border-warn-line bg-panel px-2 py-0.5 text-fg hover:bg-surface-hover" data-testid="redact-now">
                 Mask them
               </button>
               <label className="flex items-center gap-1">
@@ -91,28 +92,28 @@ export function PayloadReviewModal({ draft, onClose }: Props) {
           </div>
         )}
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={copy}
             disabled={blocked || text.trim() === ''}
-            className="rounded bg-neutral-900 px-3 py-1.5 text-white hover:bg-neutral-700 disabled:opacity-40"
+            className={btnPrimary}
             data-testid="review-copy"
           >
             Copy to clipboard
           </button>
           {edited && (
-            <button type="button" onClick={() => setText(draft.text)} className="rounded border border-neutral-300 px-3 py-1.5 hover:bg-neutral-100">
+            <button type="button" onClick={() => setText(draft.text)} className={btnSecondary}>
               Reset to draft
             </button>
           )}
-          <button type="button" onClick={onClose} className="ml-auto rounded border border-neutral-300 px-3 py-1.5 hover:bg-neutral-100" data-testid="review-close">
+          <button type="button" onClick={onClose} className={`ml-auto ${btnSecondary}`} data-testid="review-close">
             {status.kind === 'copied' ? 'Done' : 'Cancel'}
           </button>
         </div>
 
-        {status.kind === 'copied' && <p role="status" className="text-xs text-green-700" data-testid="copy-status">Copied to the clipboard.</p>}
-        {status.kind === 'error' && <p role="alert" className="text-xs text-red-700" data-testid="copy-status">{status.message}</p>}
+        {status.kind === 'copied' && <p role="status" className="text-xs text-ok" data-testid="copy-status">Copied to the clipboard.</p>}
+        {status.kind === 'error' && <p role="alert" className="text-xs text-err" data-testid="copy-status">{status.message}</p>}
       </div>
     </div>
   );

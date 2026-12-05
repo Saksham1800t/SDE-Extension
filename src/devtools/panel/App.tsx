@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { PORT_NAME, isWorkerToPanel, type PanelToWorker } from '../../types/messages';
 import { HealthReportView } from './components/HealthReportView';
 import { PayloadReviewModal } from './components/PayloadReviewModal';
-import { PermissionGate, type GateState } from './components/PermissionGate';
+import { OriginPill, PermissionGate, type GateState } from './components/PermissionGate';
+import { btnPrimary, btnSecondary, RefreshIcon } from './components/ui';
 import { overlayStore } from './stores/overlay-store';
 import { reviewStore } from './stores/review-store';
 import { scanStore } from './stores/scan-store';
@@ -27,7 +28,25 @@ function inspectedOrigin(): Promise<string | null> {
   });
 }
 
+/** Follows the DevTools theme when the panel runs inside DevTools, the system setting otherwise (a plain tab, the tests). */
+function useTheme(): void {
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const devtools = typeof chrome !== 'undefined' ? chrome.devtools?.panels?.themeName : undefined;
+      const dark = devtools === 'dark' || (devtools !== 'default' && media.matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    };
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, []);
+}
+
+const STATUS_DOT: Record<Status, string> = { connecting: 'bg-warn-bar', connected: 'bg-ok-bar anim-pulse', disconnected: 'bg-err-bar' };
+
 export function App() {
+  useTheme();
   const [status, setStatus] = useState<Status>('connecting');
   const [gate, setGate] = useState<GateState>({ origin: null, granted: false, registered: false });
   const portRef = useRef<chrome.runtime.Port | null>(null);
@@ -77,32 +96,65 @@ export function App() {
     };
   }, []);
 
+  const ready = gate.granted && gate.registered;
+  const scanning = scan.status === 'scanning';
+
   return (
-    <main className="space-y-3 p-4 font-sans text-sm">
-      <h1 className="text-base font-semibold">SDE-Deslop</h1>
-      <p className="text-neutral-600" data-testid="sw-status">Service worker: {status}</p>
-      <PermissionGate state={gate} onRegister={(origin) => send({ kind: 'permission/register', tabId: inspectedTabId(), origin })} />
-      {gate.granted && gate.registered && (
-        <>
-          <button
-            type="button"
-            disabled={scan.status === 'scanning'}
-            onClick={() => {
-              overlayStore.clear(); // the elements may be gone after a rescan
-              reviewStore.close();
-              scanStore.begin(send, inspectedTabId());
-            }}
-            className="rounded bg-neutral-900 px-3 py-1.5 text-white hover:bg-neutral-700 disabled:opacity-50"
-          >
-            {scan.status === 'scanning' ? 'Scanning…' : scan.status === 'idle' ? 'Scan page' : 'Rescan'}
-          </button>
-          {overlay.activeKey && (
-            <button type="button" onClick={() => overlayStore.clear()} className="ml-2 rounded border border-neutral-300 px-3 py-1.5 hover:bg-neutral-100" data-testid="clear-highlight">
-              Clear highlight
-            </button>
+    <main className="relative flex h-full min-w-[320px] flex-col bg-panel font-sans text-base text-fg">
+      <header className="z-20 flex flex-col gap-2 border-b border-line bg-glass px-4 pb-2 pt-3 backdrop-blur">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <img src="/icons/icon-48.png" alt="" width={30} height={30} className="h-[30px] w-[30px] shrink-0 rounded-lg shadow-[0_2px_10px_var(--accent-glow)]" />
+            <div className="min-w-0">
+              <h1 className="text-md font-bold leading-tight tracking-tight">SDE-Deslop</h1>
+              <p className="inline-flex items-center gap-1.5 text-xs text-fg-2" data-testid="sw-status">
+                <span className={`h-[7px] w-[7px] shrink-0 rounded-full ${STATUS_DOT[status]}`} aria-hidden="true" />
+                Service worker: {status}
+              </p>
+            </div>
+          </div>
+          {ready && (
+            <div className="flex items-center gap-2">
+              {overlay.activeKey && (
+                <button type="button" onClick={() => overlayStore.clear()} className={btnSecondary} data-testid="clear-highlight">
+                  Clear highlight
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={scanning}
+                onClick={() => {
+                  overlayStore.clear(); // the elements may be gone after a rescan
+                  reviewStore.close();
+                  scanStore.begin(send, inspectedTabId());
+                }}
+                className={btnPrimary}
+              >
+                <RefreshIcon size={14} className={scanning ? 'animate-spin' : ''} />
+                {scanning ? 'Scanning…' : scan.status === 'idle' ? 'Scan page' : 'Rescan'}
+              </button>
+            </div>
           )}
-          <HealthReportView scan={scan} />
-        </>
+        </div>
+        {ready && gate.origin && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-2">
+            <OriginPill origin={gate.origin} />
+          </div>
+        )}
+      </header>
+
+      {scanning && (
+        <div className="h-[3px] w-full overflow-hidden bg-line" aria-hidden="true">
+          <div className="anim-indeterminate h-full w-1/2 bg-gradient-to-r from-[#b45309] to-[#f59e0b]" />
+        </div>
+      )}
+
+      {ready ? (
+        <HealthReportView scan={scan} />
+      ) : (
+        <div className="thin-scroll flex flex-1 flex-col overflow-y-auto p-4">
+          <PermissionGate state={gate} onRegister={(origin) => send({ kind: 'permission/register', tabId: inspectedTabId(), origin })} />
+        </div>
       )}
       {review.draft && <PayloadReviewModal draft={review.draft} onClose={reviewStore.close} />}
     </main>
