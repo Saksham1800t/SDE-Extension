@@ -1,0 +1,16 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "webcomponents",
+  "stack": "web components",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "a11y/closed-root-contrast",
+      "note": "text in a closed shadow root is #aaa on white"
+    }
+  ]
+}

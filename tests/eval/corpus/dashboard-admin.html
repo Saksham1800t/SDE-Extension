@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Admin: orders</title>
+<style>
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: #1f2937; background: #f3f4f6; }
+  .shell { display: grid; grid-template-columns: 220px 1fr; height: 800px; }
+  aside { background: #111827; color: #e5e7eb; padding: 16px; }
+  aside a { display: block; padding: 8px 0; color: #e5e7eb; text-decoration: none; }
+  main { padding: 16px; overflow-y: auto; height: 800px; box-sizing: border-box; }
+  .kpis { display: flex; gap: 16px; margin-bottom: 16px; }
+  .kpi { background: #fff; border-radius: 8px; padding: 16px; flex: 1; }
+  .kpi b { display: block; font-size: 24px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+  .toolbar input { height: 32px; padding: 0 8px; border: 1px solid #d1d5db; border-radius: 6px; }
+  .toolbar button { width: 32px; height: 32px; }
+  #table-wrap { background: #fff; height: 450px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #e5e7eb; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside><nav aria-label="Admin"><a href="#o">Orders</a><a href="#c">Customers</a><a href="#p">Products</a></nav></aside>
+  <main tabindex="0" aria-label="Orders content">
+    <h1>Orders</h1>
+    <div class="kpis"><div class="kpi">Revenue<b>$48,210</b></div><div class="kpi">Orders<b>1,284</b></div><div class="kpi">Refunds<b>12</b></div></div>
+    <div class="toolbar">
+      <input id="search" type="text" placeholder="Search orders" />
+      <button id="icon-btn" type="button"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6" /></svg></button>
+    </div>
+    <div id="table-wrap" tabindex="0" role="region" aria-label="Order list">
+      <table>
+        <caption class="sr-only" style="position:absolute;left:-9999px">Orders</caption>
+        <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Total</th><th scope="col">Status</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <section style="height:420px;margin-top:16px" aria-label="Activity"><h2>Recent activity</h2><p>Shipments, refunds and new customers appear here as they happen.</p></section>
+  </main>
+</div>
+<script>
+  const rows = document.getElementById('rows');
+  for (let i = 1; i <= 40; i++) rows.insertAdjacentHTML('beforeend', `<tr><td>#${1000 + i}</td><td>Customer ${i}</td><td>$${(i * 13.5).toFixed(2)}</td><td>Shipped</td></tr>`);
+</script>
+</body>
+</html>

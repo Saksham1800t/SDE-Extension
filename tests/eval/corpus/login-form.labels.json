@@ -1,0 +1,17 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "login-form",
+  "stack": "auth form",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "axe/label",
+      "contains": "#pw",
+      "note": "password input has only a placeholder. KNOWN MISS: axe-core accepts a placeholder as an accessible name, so SDE-Deslop inherits that"
+    }
+  ]
+}

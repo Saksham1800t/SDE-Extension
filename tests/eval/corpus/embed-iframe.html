@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Venue page with embeds</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #111827; background: #fff; }
+  main { padding: 24px 48px; max-width: 900px; }
+  iframe { display: block; width: 100%; height: 120px; border: 1px solid #d1d5db; margin: 12px 0; }
+  /* The banner is wider than the page on purpose, but it lives in its own scroller: the page itself does NOT overflow. */
+  #scroller { overflow-x: auto; width: 100%; border: 1px solid #e5e7eb; }
+  #banner { width: 2000px; height: 64px; background: linear-gradient(90deg, #dbeafe, #bfdbfe); display: flex; align-items: center; padding-left: 16px; color: #1e3a8a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The Granary: event venue</h1>
+  <p>Find us on the map, or watch the venue tour below.</p>
+  <iframe title="Venue map" srcdoc="<!doctype html><html lang='en'><head><title>map</title></head><body style='font:14px system-ui'><main><p>Map placeholder: 12 Mill Lane</p></main></body></html>"></iframe>
+  <iframe id="untitled-frame" srcdoc="<!doctype html><html lang='en'><head><title>tour</title></head><body style='font:14px system-ui'><main><p>Tour video placeholder</p></main></body></html>"></iframe>
+  <h2>This season</h2>
+  <div id="scroller" tabindex="0" role="region" aria-label="Season banner"><div id="banner">Spring programme: weddings, workshops, markets and live music every weekend from March to June.</div></div>
+</main>
+</body>
+</html>

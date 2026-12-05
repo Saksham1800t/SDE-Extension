@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>a11y fixture</title>
+  <style>
+    body { margin: 0; font: 16px/1.5 sans-serif; color: #111; background: #fff; min-height: 3000px; }
+    p { margin: 8px 16px; }
+    .low { color: #9ca3af; }            /* 2.54:1 on white: below 3:1, critical */
+    .mid { color: #8a8a8a; }            /* 3.45:1: fails AA, not critical */
+    .big { font-size: 28px; color: #aaa; } /* large text, 2.32:1: fails AA large, not critical */
+    .grad { margin: 8px 16px; padding: 8px; background-image: linear-gradient(90deg, #fff, #222); color: #888; }
+    button { margin: 8px 16px; width: 32px; height: 32px; }
+  </style>
+</head>
+<body>
+  <header><a href="/">Home</a></header>
+  <main>
+    <h1>Accessibility fixture</h1>
+    <p class="low" id="low">Very low contrast text</p>
+    <p class="mid" id="mid">Moderately low contrast text</p>
+    <p class="big" id="big">Large pale text</p>
+    <div class="grad" id="grad">Text on a gradient</div>
+    <img id="noalt" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" width="24" height="24" />
+    <div data-uilint-ignore><img id="ignored-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" width="24" height="24" /></div>
+    <button id="icon-btn" type="button"></button>
+    <div id="closed-host"></div>
+  </main>
+  <footer><a href="/x" id="icon-link" style="display:inline-block;width:32px;height:32px"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6" /></svg></a></footer>
+  <script>
+    const root = document.getElementById('closed-host').attachShadow({ mode: 'closed' });
+    root.innerHTML =
+      '<p style="margin:8px 16px;color:#aaa">Low contrast inside a closed root</p>' +
+      '<p style="margin:8px 16px;color:#555;background-image:linear-gradient(90deg,#fff,#222)">Gradient inside a closed root</p>' +
+      '<p style="margin:8px 16px;color:#000">Readable inside a closed root</p>';
+  </script>
+</body>
+</html>

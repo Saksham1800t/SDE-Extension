@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>privacy fixture</title></head>
+<body>
+  <main>
+    <!-- Planted secrets: none of these strings may appear in any scan output. -->
+    <button id="user-3f2504e0-4f89-11d3-9a0c-0305e82c3301" aria-label="Copy key sk-ant-api03-AbCdEfGhIjKlMnOpQrStUv">copy</button>
+    <a href="/profile" aria-label="Email jane.doe@example.com now">profile</a>
+    <button class="long">Save all your very very long changes right now please thanks</button>
+    <input type="password" aria-label="Password hunter2-secret" value="hunter2-secret" />
+    <input type="hidden" aria-label="csrf-token-value" value="csrf-token-value" />
+    <input type="text" autocomplete="cc-number" aria-label="Card 4111 1111 1111 1111" />
+    <section data-sensitive><button>Account 415-555-0132</button></section>
+
+    <div data-uilint-ignore><button>ignored by attribute</button><p>ignored child</p></div>
+    <div id="onetrust-consent-sdk"><button>Accept cookies</button></div>
+    <div class="promo"><button>ignored by user selector</button></div>
+    <button class="kept">kept</button>
+  </main>
+</body>
+</html>

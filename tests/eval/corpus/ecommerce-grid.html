@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Fieldhouse: running shoes</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #111827; }
+  header { padding: 16px 32px; border-bottom: 1px solid #e5e7eb; display: flex; justify-content: space-between; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; padding: 24px 32px; }
+  .product { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; }
+  .product img { width: 100%; height: 120px; background: #e5e7eb; display: block; }
+  .product h2 { font-size: 16px; margin: 8px 0 4px; }
+  .title-box { width: 150px; overflow: hidden; white-space: nowrap; font-size: 16px; font-weight: 600; margin: 8px 0 4px; }
+  .price { font-weight: 700; margin: 0 0 8px; }
+  .badge { display: inline-block; background: #dcfce7; color: #166534; border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+  .add { height: 36px; padding: 0 16px; border: 0; border-radius: 6px; background: #111827; color: #fff; font: 600 14px system-ui; }
+</style>
+</head>
+<body>
+<header><strong>Fieldhouse</strong><a href="#cart">Cart (0)</a></header>
+<main>
+  <h1 style="padding:16px 32px 0;margin:0">Running shoes</h1>
+  <div class="grid" id="grid"></div>
+</main>
+<script>
+  const px = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  const names = ['Trail Runner', 'Road Glide', 'Tempo Lite', 'Ridge Max', 'Cloud Step', 'Sprint Pro', 'Daily Trainer', 'Marathon Elite'];
+  const html = names.map((n, i) => {
+    const title = i === 3 ? '<div class="title-box" id="long-title">Ridge Max Gore-Tex Waterproof Trail Edition</div>' : `<h2>${n}</h2>`;
+    const img = i === 5 ? `<img id="no-alt-img" src="${px}" />` : `<img src="${px}" alt="${n} shoe" />`;
+    const odd = i === 6 ? ' id="odd-add" style="padding:0 28px"' : '';
+    return `<article class="product">${img}${title}<p class="price">$${89 + i * 10}</p><span class="badge">${i % 2 ? 'Sale' : 'New'}</span> <button class="add" type="button"${odd}>Add to cart</button></article>`;
+  }).join('');
+  document.getElementById('grid').innerHTML = html;
+</script>
+</body>
+</html>

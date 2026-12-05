@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Flowly: project tracking for calm teams</title>
+<style>
+  body { margin: 0; font: 16px/1.6 system-ui, sans-serif; color: #111827; background: #fff; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 16px 48px; border-bottom: 1px solid #e5e7eb; }
+  nav a { margin-left: 24px; color: #374151; text-decoration: none; }
+  .hero { padding: 72px 48px; text-align: center; background: #f9fafb; }
+  .hero h1 { font-size: 48px; line-height: 1.1; margin: 0 0 16px; }
+  .btn { display: inline-block; height: 44px; padding: 0 24px; border: 0; border-radius: 8px; background: #4f46e5; color: #fff; font: 600 16px/44px system-ui, sans-serif; cursor: pointer; }
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 48px; }
+  .card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 24px; }
+  .card h2 { margin: 0 0 8px; font-size: 20px; }
+  footer { padding: 32px 48px; background: #111827; color: #e5e7eb; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Flowly</strong>
+  <nav aria-label="Main"><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#docs">Docs</a></nav>
+  <button class="btn" type="button">Sign up</button>
+</header>
+<main>
+  <section class="hero">
+    <h1>Ship projects without the chaos</h1>
+    <p id="hero-sub" style="color:#9ca3af;font-size:20px;margin:0 0 24px">Plan, track and review work in one calm place.</p>
+    <button class="btn" type="button">Start free</button>
+    <button class="btn" type="button">Book a demo</button>
+    <button class="btn" type="button">See pricing</button>
+    <button class="btn" type="button">Watch video</button>
+    <button class="btn" id="odd-cta" type="button" style="border-radius:0">Contact sales</button>
+  </section>
+  <section id="features" class="features">
+    <div class="card"><h2>Boards</h2><p>Drag work across columns and keep everyone in sync.</p></div>
+    <div class="card"><h2>Timelines</h2><p>See what ships when, and what is blocking it.</p></div>
+    <div class="card"><h2>Reviews</h2><p>Approve changes with a clear audit trail.</p></div>
+  </section>
+  <section style="padding:0 48px 48px">
+    <h2>Loved by teams</h2>
+    <img id="team-photo" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" width="320" height="180" />
+  </section>
+</main>
+<footer>© Flowly. All rights reserved.</footer>
+</body>
+</html>

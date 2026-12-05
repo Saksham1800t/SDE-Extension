@@ -1,0 +1,17 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "embed-iframe",
+  "stack": "embeds",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "axe/frame-title",
+      "contains": "#untitled-frame",
+      "note": "iframe has no title"
+    }
+  ]
+}

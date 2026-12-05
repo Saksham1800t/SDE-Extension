@@ -1,0 +1,11 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "ai-landing",
+  "stack": "AI-generated landing",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": []
+}

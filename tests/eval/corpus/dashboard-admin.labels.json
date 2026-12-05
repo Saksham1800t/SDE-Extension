@@ -1,0 +1,27 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "dashboard-admin",
+  "stack": "dashboard",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "layout/nested-scroll",
+      "contains": "#table-wrap",
+      "note": "scrollable table inside a scrollable main"
+    },
+    {
+      "ruleId": "axe/button-name",
+      "contains": "#icon-btn",
+      "note": "icon-only button in main has no name"
+    },
+    {
+      "ruleId": "axe/label",
+      "contains": "#search",
+      "note": "search input has only a placeholder. KNOWN MISS: axe-core accepts a placeholder as an accessible name, so SDE-Deslop inherits that"
+    }
+  ]
+}

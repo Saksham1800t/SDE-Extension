@@ -1,0 +1,137 @@
+import contentScript from '../content/index.ts?script';
+import { PORT_NAME, isContentToWorker, isPanelToWorker, type PanelToWorker, type PhaseInfo, type WorkerToContent, type WorkerToPanel } from '../types/messages';
+import { originToPattern, scriptIdForPattern } from './origin-pattern';
+
+// The service worker sleeps. Only the requestId -> panel port routing below is kept in memory; it
+// lives as long as the panel's port does, and a fresh connection rebuilds it.
+const scanPorts = new Map<string, chrome.runtime.Port>();
+
+async function isGranted(pattern: string): Promise<boolean> {
+  return chrome.permissions.contains({ origins: [pattern] });
+}
+
+async function isRegistered(id: string): Promise<boolean> {
+  const found = await chrome.scripting.getRegisteredContentScripts({ ids: [id] });
+  return found.length > 0;
+}
+
+async function permissionStatus(origin: string): Promise<WorkerToPanel> {
+  const pattern = originToPattern(origin);
+  if (!pattern) return { kind: 'error', message: `Unsupported origin: ${origin}` };
+  const granted = await isGranted(pattern);
+  const registered = granted && (await isRegistered(scriptIdForPattern(pattern)));
+  return { kind: 'permission/status', origin, granted, registered };
+}
+
+/** Register the dynamic content script for a granted origin and inject it into the open tab. */
+async function registerOrigin(tabId: number, origin: string): Promise<WorkerToPanel> {
+  const pattern = originToPattern(origin);
+  if (!pattern) return { kind: 'error', message: `Unsupported origin: ${origin}` };
+  if (!(await isGranted(pattern))) return { kind: 'error', message: `Host access not granted for ${pattern}` };
+
+  const id = scriptIdForPattern(pattern);
+  if (!(await isRegistered(id))) {
+    await chrome.scripting.registerContentScripts([
+      { id, matches: [pattern], js: [contentScript], allFrames: true, persistAcrossSessions: true, runAt: 'document_idle' },
+    ]);
+  }
+  // Registration only affects future loads; inject into the current page too (the script guards against doubles).
+  await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: [contentScript] });
+  return permissionStatus(origin);
+}
+
+const NO_RECEIVER = /Receiving end does not exist/i;
+const RECEIVER_RETRIES = 10;
+const RECEIVER_RETRY_MS = 150;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+async function startRequest(port: chrome.runtime.Port, tabId: number, requestId: string, kind: 'scan/request' | 'axe/request', info: PhaseInfo): Promise<WorkerToPanel | null> {
+  scanPorts.set(requestId, port);
+  // The CRXJS loader imports the real content module asynchronously, so right after injection or a
+  // navigation the listener may not exist yet. Retry briefly before declaring the page uninstrumented.
+  for (let attempt = 0; attempt <= RECEIVER_RETRIES; attempt++) {
+    try {
+      // Without a frameId the message reaches every frame's content script.
+      await chrome.tabs.sendMessage(tabId, { kind, requestId, ...(info.phase ? { phase: info.phase } : {}), ...(info.sessionId !== undefined ? { sessionId: info.sessionId } : {}) });
+      return null;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!NO_RECEIVER.test(msg)) return null; // "port closed before a response" is expected: content scripts reply with their own messages
+      if (attempt < RECEIVER_RETRIES) await sleep(RECEIVER_RETRY_MS);
+    }
+  }
+  scanPorts.delete(requestId);
+  return { kind: 'error', requestId, message: 'The page is not instrumented yet. Grant access and reload the page.' };
+}
+
+/** Highlight and clear go to every frame; each frame draws only the elements it knows. No reply is expected. */
+async function forwardToFrames(tabId: number, msg: WorkerToContent): Promise<WorkerToPanel | null> {
+  try {
+    await chrome.tabs.sendMessage(tabId, msg);
+  } catch (e) {
+    const text = e instanceof Error ? e.message : String(e);
+    if (NO_RECEIVER.test(text)) return { kind: 'error', message: 'The page is not instrumented yet. Grant access and reload the page.' };
+    // "message port closed before a response" is expected: nothing replies.
+  }
+  return null;
+}
+
+async function handle(msg: PanelToWorker, port: chrome.runtime.Port): Promise<WorkerToPanel | null> {
+  switch (msg.kind) {
+    case 'ping':
+      return { kind: 'pong', at: Date.now() };
+    case 'permission/check':
+      return permissionStatus(msg.origin);
+    case 'permission/register':
+      return registerOrigin(msg.tabId, msg.origin);
+    case 'scan/start':
+      return startRequest(port, msg.tabId, msg.requestId, 'scan/request', msg);
+    case 'axe/start':
+      return startRequest(port, msg.tabId, msg.requestId, 'axe/request', msg);
+    case 'overlay/highlight':
+      return forwardToFrames(msg.tabId, { kind: 'overlay/highlight', items: msg.items, scroll: msg.scroll });
+    case 'overlay/clear':
+      return forwardToFrames(msg.tabId, { kind: 'overlay/clear' });
+  }
+}
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== PORT_NAME) return;
+  port.onDisconnect.addListener(() => {
+    for (const [id, p] of scanPorts) if (p === port) scanPorts.delete(id);
+  });
+  port.onMessage.addListener((raw: unknown) => {
+    if (!isPanelToWorker(raw)) return; // unknown messages are dropped
+    handle(raw, port)
+      .then((reply) => {
+        if (reply) port.postMessage(reply);
+      })
+      .catch((e: unknown) => {
+        port.postMessage({ kind: 'error', message: e instanceof Error ? e.message : String(e) } satisfies WorkerToPanel);
+      });
+  });
+});
+
+// Content scripts report with runtime.sendMessage; stamp the real frameId and forward to the panel.
+chrome.runtime.onMessage.addListener((raw: unknown, sender) => {
+  if (!isContentToWorker(raw) || (raw.kind !== 'scan/chunk' && raw.kind !== 'axe/chunk')) return;
+  const port = scanPorts.get(raw.requestId);
+  if (!port) return;
+  const frameId = sender.frameId ?? 0;
+  try {
+    if (raw.kind === 'axe/chunk') {
+      port.postMessage({ ...raw, frameId } satisfies WorkerToPanel);
+      return;
+    }
+    port.postMessage({
+      kind: 'scan/chunk',
+      requestId: raw.requestId,
+      frameId,
+      elements: raw.elements.map((e) => ({ ...e, frameId })),
+      done: raw.done,
+      ...(raw.meta ? { meta: raw.meta } : {}),
+    } satisfies WorkerToPanel);
+  } catch {
+    scanPorts.delete(raw.requestId); // panel went away
+  }
+});

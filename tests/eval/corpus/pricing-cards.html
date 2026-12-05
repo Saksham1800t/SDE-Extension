@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Pricing: Orbit</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #0f172a; background: #fff; }
+  main { max-width: 1100px; margin: 0 auto; padding: 48px 24px; }
+  h1 { text-align: center; margin: 0 0 32px; }
+  .plans { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .plan { border: 1px solid #cbd5e1; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .plan h2 { margin: 0; font-size: 20px; }
+  .price { font-size: 32px; font-weight: 700; }
+  .plan ul { margin: 0 0 8px; padding-left: 18px; color: #334155; }
+  .cta { height: 40px; border: 0; border-radius: 8px; background: #0f172a; color: #fff; font: 600 16px system-ui; padding: 0 16px; }
+  .note { width: 120px; overflow: hidden; white-space: nowrap; font-size: 13px; color: #475569; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Simple, honest pricing</h1>
+  <div class="plans">
+    <section class="plan"><h2>Free</h2><div class="price">$0</div><ul><li>1 project</li><li>Community support</li></ul><button class="cta" type="button">Get started</button></section>
+    <section class="plan"><h2>Pro</h2><div class="price">$12</div><ul><li>Unlimited projects</li><li>Email support</li></ul><button class="cta" type="button">Choose Pro</button></section>
+    <section class="plan"><h2>Team</h2><div class="price">$29</div><ul><li>Roles and audit log</li><li>Priority support</li></ul><button class="cta" type="button">Choose Team</button></section>
+    <section class="plan"><h2>Enterprise</h2><div class="price">Custom</div><ul><li>SSO and SLAs</li><li>Dedicated manager</li></ul><button class="cta" id="odd-plan" type="button" style="font-size:20px">Talk to sales</button>
+      <div class="note" id="clip-note">Billed annually, cancel any time with 30 days notice</div></section>
+  </div>
+</main>
+</body>
+</html>

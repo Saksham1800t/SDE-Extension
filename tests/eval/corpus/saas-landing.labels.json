@@ -1,0 +1,27 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "saas-landing",
+  "stack": "marketing",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "axe/color-contrast",
+      "contains": "#hero-sub",
+      "note": "subtitle is #9ca3af on #f9fafb"
+    },
+    {
+      "ruleId": "axe/image-alt",
+      "contains": "#team-photo",
+      "note": "image has no alt"
+    },
+    {
+      "ruleId": "component/outlier-border-radius",
+      "contains": "#odd-cta",
+      "note": "one CTA has radius 0 among six 8px buttons"
+    }
+  ]
+}

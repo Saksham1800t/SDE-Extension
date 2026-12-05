@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Atlas design system: components</title>
+<style>
+  :root { --space: 8px; --radius: 6px; --ink: #111827; --muted: #4b5563; --brand: #1d4ed8; --line: #d1d5db; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: #fff; }
+  header { padding: calc(var(--space) * 2) calc(var(--space) * 4); border-bottom: 1px solid var(--line); }
+  main { padding: calc(var(--space) * 4); max-width: 880px; }
+  h1 { font-size: 32px; margin: 0 0 var(--space); }
+  h2 { font-size: 22px; margin: calc(var(--space) * 4) 0 var(--space); }
+  p { color: var(--muted); margin: 0 0 calc(var(--space) * 2); }
+  .row { display: flex; flex-wrap: wrap; gap: calc(var(--space) * 2); margin-bottom: calc(var(--space) * 2); }
+  .btn { height: 40px; padding: 0 calc(var(--space) * 2); border: 0; border-radius: var(--radius); background: var(--brand); color: #fff; font: 600 16px system-ui; }
+  .field { display: flex; flex-direction: column; gap: 4px; width: 220px; }
+  .field label { font-size: 14px; font-weight: 600; }
+  .field input { height: 40px; padding: 0 calc(var(--space) * 1.5); border: 1px solid #6b7280; border-radius: var(--radius); font: inherit; }
+  img { display: block; border-radius: var(--radius); }
+</style>
+</head>
+<body>
+<header><strong>Atlas</strong></header>
+<main>
+  <h1>Components</h1>
+  <p>Every control below uses the same spacing, radius and type tokens.</p>
+  <h2>Buttons</h2>
+  <div class="row">
+    <button class="btn" type="button">Save</button><button class="btn" type="button">Publish</button><button class="btn" type="button">Duplicate</button><button class="btn" type="button">Archive</button>
+    <button class="btn" type="button">Share</button><button class="btn" type="button">Export</button><button class="btn" type="button">Import</button><button class="btn" type="button">Rename</button>
+  </div>
+  <h2>Fields</h2>
+  <div class="row">
+    <div class="field"><label for="n1">Project name</label><input id="n1" type="text" /></div>
+    <div class="field"><label for="n2">Owner</label><input id="n2" type="text" /></div>
+    <div class="field"><label for="n3">Region</label><input id="n3" type="text" /></div>
+    <div class="field"><label for="n4">Budget code</label><input id="n4" type="text" /></div>
+  </div>
+  <h2>Imagery</h2>
+  <img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" width="240" height="120" alt="Sample card illustration used in the guidelines" />
+</main>
+</body>
+</html>

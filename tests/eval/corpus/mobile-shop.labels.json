@@ -1,0 +1,17 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "mobile-shop",
+  "stack": "mobile commerce",
+  "viewport": {
+    "width": 375,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "layout/fixed-obstruction",
+      "contains": "#cookie-banner",
+      "note": "sticky header + two fixed bars cover 38% of the screen"
+    }
+  ]
+}

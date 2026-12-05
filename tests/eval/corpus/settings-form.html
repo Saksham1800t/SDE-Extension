@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Account settings</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #111827; background: #f9fafb; }
+  main { max-width: 640px; margin: 32px auto; background: #fff; padding: 32px; border-radius: 12px; border: 1px solid #e5e7eb; }
+  h1 { margin: 0 0 24px; font-size: 24px; }
+  .field { margin-bottom: 16px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  input, select { width: 100%; box-sizing: border-box; height: 40px; padding: 0 12px; border: 1px solid #6b7280; border-radius: 6px; font: inherit; background: #fff; }
+  #odd-input { padding: 0 28px; }
+  textarea { width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid #6b7280; border-radius: 6px; font: inherit; }
+  .save { height: 40px; padding: 0 20px; border: 0; border-radius: 6px; background: #1d4ed8; color: #fff; font: 600 15px system-ui; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Account settings</h1>
+  <form action="#" method="post">
+    <div class="field"><label for="first">First name</label><input id="first" type="text" autocomplete="given-name" /></div>
+    <div class="field"><label for="last">Last name</label><input id="last" type="text" autocomplete="family-name" /></div>
+    <div class="field"><label for="mail">Email</label><input id="mail" type="email" autocomplete="email" /></div>
+    <div class="field"><label for="phone">Phone</label><input id="phone" type="tel" autocomplete="tel" /></div>
+    <div class="field"><label for="odd-input">Company</label><input id="odd-input" type="text" autocomplete="organization" /></div>
+    <div class="field"><label for="tz">Time zone</label><select id="tz"><option>UTC</option><option>Europe/Berlin</option></select></div>
+    <div class="field"><label for="bio">About you</label><textarea id="bio" rows="3"></textarea></div>
+    <button class="save" type="submit">Save changes</button>
+  </form>
+</main>
+</body>
+</html>

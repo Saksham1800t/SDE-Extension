@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><title>layout overflow</title>
+  <style>
+    body { margin: 0; font: 16px/1.4 sans-serif; }
+    .wide { width: 1600px; height: 60px; background: #e5e7eb; }
+    .wide .inside { width: 1500px; height: 20px; background: #9ca3af; }
+    .clipper { width: 300px; height: 60px; overflow: hidden; margin-top: 16px; }
+    .clipper .too-wide { width: 900px; height: 30px; background: #d1d5db; }
+  </style>
+</head>
+<body>
+  <main>
+  <h1>Overflow fixture</h1>
+  <div class="wide" id="culprit"><div class="inside">descendant that also sticks out</div></div>
+  <div class="clipper"><div class="too-wide" id="clipped-child">clipped, not a culprit</div></div>
+  </main>
+</body>
+</html>

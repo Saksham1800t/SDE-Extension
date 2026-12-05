@@ -1,0 +1,17 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "portfolio",
+  "stack": "portfolio",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "axe/link-name",
+      "contains": "#social-",
+      "note": "icon-only footer links have no name"
+    }
+  ]
+}

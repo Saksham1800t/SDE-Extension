@@ -1,0 +1,21 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "docs-site",
+  "stack": "docs",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "layout/horizontal-overflow",
+      "note": "a 7-column table makes the page wider than the viewport; the tool names the grid item that grew to fit it (main), not the table"
+    },
+    {
+      "ruleId": "axe/heading-order",
+      "contains": "h3",
+      "note": "h1 jumps to h3"
+    }
+  ]
+}

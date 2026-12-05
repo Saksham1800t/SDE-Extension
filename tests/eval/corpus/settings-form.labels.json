@@ -1,0 +1,17 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "settings-form",
+  "stack": "form",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "component/outlier-padding",
+      "contains": "#odd-input",
+      "note": "one text input has wider padding"
+    }
+  ]
+}

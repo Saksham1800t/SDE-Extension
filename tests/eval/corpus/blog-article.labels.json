@@ -1,0 +1,21 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "blog-article",
+  "stack": "blog",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "axe/html-has-lang",
+      "note": "<html> has no lang attribute"
+    },
+    {
+      "ruleId": "axe/color-contrast",
+      "contains": "#caption",
+      "note": "caption is #9ca3af on white"
+    }
+  ]
+}

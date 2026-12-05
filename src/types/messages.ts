@@ -1,0 +1,195 @@
+// PLAN §5.1: typed discriminated union, validated at runtime. Unknown messages are dropped.
+import type { AxeMeta, AxeRuleSlice } from './a11y';
+import type { ElementSnapshot, FrameMeta } from './snapshot';
+
+export const PORT_NAME = 'uilint-panel';
+
+export type OverlaySeverity = 'critical' | 'warning' | 'info';
+
+/** One box to draw on the page. The label is a short, already-redacted issue title. */
+export interface OverlayItem {
+  elementId: string;
+  severity: OverlaySeverity;
+  label: string;
+}
+
+export const MAX_OVERLAY_ITEMS = 100;
+
+/**
+ * Viewport-first scanning (PLAN §9.1a). A scan or axe request without a phase does everything in one pass. With phases, the
+ * 'viewport' request handles what is on screen and the 'rest' request the remainder; both carry the same `sessionId`, which is how the
+ * page knows which elements the first one already reported.
+ */
+export type ScanPhase = 'viewport' | 'rest';
+export interface PhaseInfo {
+  phase?: ScanPhase;
+  sessionId?: string;
+}
+
+export type PanelToWorker =
+  | { kind: 'ping'; tabId: number }
+  | { kind: 'permission/check'; tabId: number; origin: string }
+  | { kind: 'permission/register'; tabId: number; origin: string }
+  | ({ kind: 'scan/start'; tabId: number; requestId: string } & PhaseInfo)
+  | ({ kind: 'axe/start'; tabId: number; requestId: string } & PhaseInfo)
+  | { kind: 'overlay/highlight'; tabId: number; items: OverlayItem[]; scroll: boolean }
+  | { kind: 'overlay/clear'; tabId: number };
+
+export type WorkerToPanel =
+  | { kind: 'pong'; at: number }
+  | { kind: 'permission/status'; origin: string; granted: boolean; registered: boolean }
+  | { kind: 'scan/progress'; requestId: string; frameId: number; scanned: number }
+  | { kind: 'scan/chunk'; requestId: string; frameId: number; elements: ElementSnapshot[]; done: boolean; meta?: FrameMeta }
+  | { kind: 'axe/chunk'; requestId: string; frameId: number; rules: AxeRuleSlice[]; done: boolean; meta?: AxeMeta; error?: string }
+  | { kind: 'error'; message: string; requestId?: string };
+
+export type WorkerToContent =
+  | ({ kind: 'scan/request'; requestId: string } & PhaseInfo)
+  | ({ kind: 'axe/request'; requestId: string } & PhaseInfo)
+  | { kind: 'overlay/highlight'; items: OverlayItem[]; scroll: boolean }
+  | { kind: 'overlay/clear' };
+
+export type ContentToWorker =
+  | { kind: 'scan/chunk'; requestId: string; frameId: number; elements: ElementSnapshot[]; done: boolean; meta?: FrameMeta }
+  | { kind: 'axe/chunk'; requestId: string; frameId: number; rules: AxeRuleSlice[]; done: boolean; meta?: AxeMeta; error?: string }
+  | { kind: 'scan/progress'; requestId: string; frameId: number; scanned: number };
+
+export type UiLintMessage = PanelToWorker | WorkerToPanel | WorkerToContent | ContentToWorker;
+
+type Kind = UiLintMessage['kind'];
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+
+function isFrameMeta(v: unknown): v is FrameMeta {
+  return (
+    isRecord(v) &&
+    isStr(v.origin) &&
+    isStr(v.url) &&
+    isStr(v.context) &&
+    isRecord(v.viewport) && isNum(v.viewport.width) && isNum(v.viewport.height) &&
+    isRecord(v.documentScroll) && isNum(v.documentScroll.scrollWidth) && isNum(v.documentScroll.clientWidth) &&
+    isNum(v.closedShadowRootsScanned) &&
+    isNum(v.excludedSubtrees) &&
+    (v.coversPage === undefined || isBool(v.coversPage))
+  );
+}
+
+function isChunk(v: Record<string, unknown>): boolean {
+  return isStr(v.requestId) && isNum(v.frameId) && Array.isArray(v.elements) && isBool(v.done) && (v.meta === undefined || isFrameMeta(v.meta));
+}
+
+const IMPACTS = new Set(['minor', 'moderate', 'serious', 'critical']);
+const KINDS = new Set(['violation', 'incomplete', 'pass']);
+
+function isAxeNode(v: unknown): boolean {
+  if (!isRecord(v) || !isStr(v.elementId)) return false;
+  if (v.reason !== undefined && !isStr(v.reason)) return false;
+  const c = v.contrast;
+  return c === undefined || (isRecord(c) && isNum(c.ratio) && isNum(c.expected) && isStr(c.fg) && isStr(c.bg) && isStr(c.fontSize) && isStr(c.fontWeight));
+}
+
+function isAxeRule(v: unknown): boolean {
+  return (
+    isRecord(v) && isStr(v.ruleId) && isStr(v.kind) && KINDS.has(v.kind) &&
+    (v.impact === null || (isStr(v.impact) && IMPACTS.has(v.impact))) &&
+    isStr(v.help) && isStr(v.description) && isStr(v.helpUrl) &&
+    Array.isArray(v.tags) && v.tags.every(isStr) && Array.isArray(v.nodes) && v.nodes.every(isAxeNode)
+  );
+}
+
+function isAxeChunk(v: Record<string, unknown>): boolean {
+  const meta = v.meta;
+  return (
+    isStr(v.requestId) && isNum(v.frameId) && isBool(v.done) && Array.isArray(v.rules) && v.rules.every(isAxeRule) &&
+    (v.error === undefined || isStr(v.error)) &&
+    (meta === undefined || (isRecord(meta) && isNum(meta.axeMs) && isNum(meta.elementsChecked) && isNum(meta.containerPasses)))
+  );
+}
+
+function isOverlayItem(v: unknown): v is OverlayItem {
+  return isRecord(v) && isStr(v.elementId) && isStr(v.label) && (v.severity === 'critical' || v.severity === 'warning' || v.severity === 'info');
+}
+
+function isOverlayItems(v: unknown): v is OverlayItem[] {
+  return Array.isArray(v) && v.length <= MAX_OVERLAY_ITEMS && v.every(isOverlayItem);
+}
+
+function isPhaseInfo(v: Record<string, unknown>): boolean {
+  return (v.phase === undefined || v.phase === 'viewport' || v.phase === 'rest') && (v.sessionId === undefined || (isStr(v.sessionId) && v.sessionId.length <= 100));
+}
+
+export function isPanelToWorker(v: unknown): v is PanelToWorker {
+  if (!isRecord(v)) return false;
+  switch (v.kind) {
+    case 'ping':
+      return isNum(v.tabId);
+    case 'permission/check':
+    case 'permission/register':
+      return isNum(v.tabId) && isStr(v.origin);
+    case 'scan/start':
+    case 'axe/start':
+      return isNum(v.tabId) && isStr(v.requestId) && isPhaseInfo(v);
+    case 'overlay/highlight':
+      return isNum(v.tabId) && isOverlayItems(v.items) && isBool(v.scroll);
+    case 'overlay/clear':
+      return isNum(v.tabId);
+    default:
+      return false;
+  }
+}
+
+export function isWorkerToPanel(v: unknown): v is WorkerToPanel {
+  if (!isRecord(v)) return false;
+  switch (v.kind) {
+    case 'pong':
+      return isNum(v.at);
+    case 'permission/status':
+      return isStr(v.origin) && isBool(v.granted) && isBool(v.registered);
+    case 'scan/progress':
+      return isStr(v.requestId) && isNum(v.frameId) && isNum(v.scanned);
+    case 'scan/chunk':
+      return isChunk(v);
+    case 'axe/chunk':
+      return isAxeChunk(v);
+    case 'error':
+      return isStr(v.message) && (v.requestId === undefined || isStr(v.requestId));
+    default:
+      return false;
+  }
+}
+
+export function isWorkerToContent(v: unknown): v is WorkerToContent {
+  if (!isRecord(v)) return false;
+  switch (v.kind) {
+    case 'scan/request':
+    case 'axe/request':
+      return isStr(v.requestId) && isPhaseInfo(v);
+    case 'overlay/highlight':
+      return isOverlayItems(v.items) && isBool(v.scroll);
+    case 'overlay/clear':
+      return true;
+    default:
+      return false;
+  }
+}
+
+export function isContentToWorker(v: unknown): v is ContentToWorker {
+  if (!isRecord(v)) return false;
+  switch (v.kind) {
+    case 'scan/chunk':
+      return isChunk(v);
+    case 'axe/chunk':
+      return isAxeChunk(v);
+    case 'scan/progress':
+      return isStr(v.requestId) && isNum(v.frameId) && isNum(v.scanned);
+    default:
+      return false;
+  }
+}
+
+export const MESSAGE_KINDS: readonly Kind[] = [
+  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear',
+];

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>components</title>
+<style>
+  body { margin: 0; padding: 16px; font: 14px/20px sans-serif; }
+  .btn { box-sizing: border-box; height: 36px; padding: 0 16px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; font: 500 14px/20px sans-serif; }
+  .btn.odd { border-radius: 0; }
+  .btn.secondary { background: #e5e7eb; color: #111827; }
+  .field { box-sizing: border-box; height: 36px; padding: 0 12px; border: 1px solid #d1d5db; border-radius: 4px; font: 14px sans-serif; }
+  .field.odd { padding: 0 24px; }
+  a.link-btn { display: inline-block; padding: 8px 16px; border-radius: 6px; background: #047857; color: #fff; text-decoration: none; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+</style></head>
+<body><main>
+  <h1>Components fixture</h1>
+  <div class="row">
+    <button class="btn">Save</button><button class="btn">Send</button><button class="btn">Add</button><button class="btn">Next</button>
+    <button class="btn">Buy</button><button class="btn">Pay</button><button class="btn">Go</button><button class="btn">Done</button>
+    <button class="btn odd" id="odd-button" data-source="src/Button.tsx:12:4">Odd</button>
+  </div>
+  <div class="row">
+    <button class="btn secondary">Cancel</button><button class="btn secondary">Back</button><button class="btn secondary">Skip</button>
+  </div>
+  <div class="row">
+    <input class="field" aria-label="a" /><input class="field" aria-label="b" /><input class="field" aria-label="c" />
+    <input class="field" aria-label="d" /><input class="field" aria-label="e" /><input class="field odd" id="odd-field" aria-label="f" />
+  </div>
+  <div class="row">
+    <a class="link-btn" href="#a">One</a><a class="link-btn" href="#b">Two</a><a class="link-btn" href="#c">Three</a><a class="link-btn" href="#d">Four</a>
+  </div>
+  <input type="checkbox" aria-label="not a text field" />
+</main></body></html>

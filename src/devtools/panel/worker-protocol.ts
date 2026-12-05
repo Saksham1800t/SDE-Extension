@@ -1,0 +1,16 @@
+import type { AxeMeta, AxeRuleSlice } from '../../types/a11y';
+import type { HealthResult } from '../../types/analysis';
+import type { ElementSnapshot, FrameMeta } from '../../types/snapshot';
+
+export type ToWorker =
+  | { kind: 'reset' }
+  | { kind: 'chunk'; frameId: number; elements: ElementSnapshot[]; done: boolean; meta?: FrameMeta }
+  /** The top frame finished its viewport pass. `coversPage`: the page was small enough that this already is everything. */
+  | { kind: 'viewport-done'; coversPage: boolean }
+  | { kind: 'finish'; collectMs: number }
+  | { kind: 'axe/begin' }
+  /** `phase` tells the two runs of a viewport-first stage apart, so their timings add up instead of overwriting each other. */
+  | { kind: 'axe/chunk'; frameId: number; rules: AxeRuleSlice[]; meta?: AxeMeta; phase?: 'viewport' | 'rest' }
+  | { kind: 'axe/finish'; unavailable: boolean };
+
+export type FromWorker = { kind: 'result'; result: HealthResult };

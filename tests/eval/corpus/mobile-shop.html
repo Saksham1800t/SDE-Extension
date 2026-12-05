@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Petal: flowers delivered</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1f2937; background: #fff; padding-bottom: 260px; }
+  header { position: sticky; top: 0; height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; background: #fff; border-bottom: 1px solid #e5e7eb; }
+  .item { display: flex; gap: 12px; padding: 16px; border-bottom: 1px solid #f3f4f6; }
+  .thumb { width: 72px; height: 72px; border-radius: 8px; background: #fecdd3; flex: none; }
+  .item h2 { font-size: 16px; margin: 0; }
+  .item p { margin: 2px 0 0; color: #4b5563; font-size: 14px; }
+  #cookie-banner { position: fixed; left: 0; right: 0; bottom: 120px; height: 120px; background: #111827; color: #f9fafb; padding: 16px; box-sizing: border-box; }
+  #cookie-banner button { margin-top: 8px; height: 40px; padding: 0 16px; border-radius: 6px; border: 0; }
+  #bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; height: 120px; background: #be123c; color: #fff; padding: 16px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<header><strong>Petal</strong><a href="#cart">Cart</a></header>
+<main>
+  <h1 style="font-size:22px;padding:16px 16px 0;margin:0">Spring bouquets</h1>
+  <div class="item"><div class="thumb"></div><div><h2>Peony Dream</h2><p>12 stems · $48</p></div></div>
+  <div class="item"><div class="thumb"></div><div><h2>Garden Rose Mix</h2><p>18 stems · $64</p></div></div>
+  <div class="item"><div class="thumb"></div><div><h2>Tulip Parade</h2><p>20 stems · $39</p></div></div>
+  <div class="item"><div class="thumb"></div><div><h2>Wild Meadow</h2><p>15 stems · $42</p></div></div>
+  <div class="item"><div class="thumb"></div><div><h2>Sunrise Ranunculus</h2><p>16 stems · $55</p></div></div>
+</main>
+<div id="cookie-banner" role="region" aria-label="Cookie notice">We use cookies to remember your basket and improve the shop.<br /><button type="button">Accept all</button></div>
+<div id="bottom-bar" role="region" aria-label="Delivery offer">Free delivery on orders over $60 this week.</div>
+</body>
+</html>

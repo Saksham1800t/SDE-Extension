@@ -1,0 +1,22 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "pricing-cards",
+  "stack": "marketing",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "component/outlier-font-size",
+      "contains": "#odd-plan",
+      "note": "one CTA is 20px among 16px buttons"
+    },
+    {
+      "ruleId": "layout/clipped-text",
+      "contains": "#clip-note",
+      "note": "billing note cut off with no ellipsis"
+    }
+  ]
+}

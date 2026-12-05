@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Quill docs: configuration</title>
+<style>
+  body { margin: 0; font: 16px/1.7 system-ui, sans-serif; color: #1f2937; }
+  .layout { display: grid; grid-template-columns: 240px 1fr; }
+  nav { border-right: 1px solid #e5e7eb; padding: 24px; }
+  nav a { display: block; padding: 4px 0; color: #374151; text-decoration: none; }
+  main { padding: 32px 48px; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 16px; border-radius: 8px; overflow-x: auto; }
+  pre code { white-space: pre; }
+  table { border-collapse: collapse; }
+  th, td { border: 1px solid #d1d5db; padding: 8px 12px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav aria-label="Docs"><a href="#intro">Introduction</a><a href="#config">Configuration</a><a href="#api">API</a></nav>
+  <main>
+    <h1>Configuration</h1>
+    <p>Quill reads its settings from <code>quill.config.json</code> in the project root.</p>
+    <pre tabindex="0"><code>{ "outDir": "dist", "target": "es2022", "plugins": ["quill-lint", "quill-format", "quill-bundle", "quill-minify", "quill-sourcemap"] }</code></pre>
+    <h3>Options reference</h3>
+    <table id="wide-table">
+      <thead><tr><th scope="col">Option</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Description of what the option does when it is set to a value</th><th scope="col">Since version</th><th scope="col">Environment variable that overrides it</th><th scope="col">Notes for plugin authors and maintainers</th></tr></thead>
+      <tbody>
+        <tr><td>outDir</td><td>string</td><td>"dist"</td><td>Where compiled files are written after a successful build run</td><td>1.0</td><td>QUILL_OUT_DIR</td><td>Relative to the project root, never absolute</td></tr>
+        <tr><td>target</td><td>string</td><td>"es2020"</td><td>The JavaScript language level of the emitted code for the browser</td><td>1.2</td><td>QUILL_TARGET</td><td>Validated against the supported list on startup</td></tr>
+      </tbody>
+    </table>
+  </main>
+</div>
+</body>
+</html>

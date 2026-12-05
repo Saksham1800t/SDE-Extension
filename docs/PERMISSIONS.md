@@ -1,0 +1,67 @@
+# Permissions
+
+Every permission the extension declares or requests, why it needs it, and what it does **not** do with it. The `manifest.json`
+in the repository root is the source of truth; `tests/analyzers/store-docs.test.ts` fails if this file and the manifest disagree.
+
+## Declared in `manifest.json`
+
+| Entry | Kind | Why |
+|---|---|---|
+| `storage` | permission | Reads the per-site exclusion list from `chrome.storage.local` (`uilint.exclusions`), so you can tell the extension to skip areas such as cookie banners. v0.1 only **reads** this key. |
+| `scripting` | permission | Registers and injects the content script (`chrome.scripting.registerContentScripts` / `executeScript`) on origins **you** granted, and on no others. |
+| `debugger` | optional permission | Declared for the later CDP features (matched styles, forced states, emulation). **v0.1 never requests or uses it.** When a later version does, it asks on first use and explains the "is debugging this browser" bar first. |
+| `<all_urls>` | optional host permission | Only the ceiling that makes per-origin requests possible. The extension has **no** host access until you grant a specific origin. |
+
+There are no `tabs`, `activeTab`, `webRequest`, `cookies`, `history`, `downloads`, `clipboardRead` or `clipboardWrite` permissions, and no
+broad `host_permissions`. Nothing is requested at install time that triggers a warning beyond the manifest's `storage` and `scripting`.
+
+### Why not `activeTab`?
+
+`activeTab` is granted only by a toolbar, context-menu or keyboard-shortcut gesture. Opening DevTools is none of those, so it would
+never apply to a DevTools panel.
+
+## Requested at runtime
+
+### Before any grant: the origin read
+
+DevTools panels cannot use the `tabs` API without a host grant, so the panel learns which site is inspected by running one fixed, read-only
+expression through DevTools' own `chrome.devtools.inspectedWindow.eval('location.origin')`. It needs no manifest permission, reads only
+the origin, and is the only dynamic evaluation in the extension (a test pins it).
+
+### Per-origin host access
+
+The panel shows a **PermissionGate** for the inspected site. Pressing **Enable scanning** calls
+`chrome.permissions.request({ origins: ['<scheme>://<hostname>/*'] })` for that one scheme and hostname (no wildcard host, not
+`<all_urls>`). Chrome match patterns ignore the port, so granting `http://localhost/*` covers every local dev port. Chrome shows its own confirmation. On approval the service worker registers a content script for that pattern
+(`allFrames`, `persistAcrossSessions`, `runAt: document_idle`).
+
+- You can revoke access at any time from `chrome://extensions` (or `edge://extensions`) → Details → Site access. The registered script
+  then stops running on that origin.
+- Only `http` and `https` pages can be enabled. Any other scheme (`chrome://`, `file://`, `about:`) is refused with an "Unsupported origin" message
+  and no request is made.
+- Without a grant the extension reads nothing from the page.
+
+### Clipboard
+
+The extension has no clipboard permission. **Copy Prompt** writes through `navigator.clipboard.writeText` (falling back to
+`document.execCommand('copy')`) in direct response to your click in the review dialog. Nothing is ever read from the clipboard.
+
+## What the content script does on a granted origin
+
+- Reads the DOM and **computed styles** (a fixed subset) and element geometry. It runs in the extension's isolated world.
+- Runs axe-core on request.
+- **Never writes to the page's DOM** except one `<ui-lint-overlay>` element (closed shadow root) while you highlight an issue. It is removed when
+  you clear the highlight. It sets no attributes, classes or styles on your elements.
+- Never activates page controls (no clicks, Enter or Space).
+- Opens closed shadow roots with `chrome.dom.openOrClosedShadowRoot`, a read-only extension API.
+
+## What leaves the browser
+
+Nothing leaves automatically. The only outbound path in v0.1 is the clipboard, and only after you read and confirm the exact text in the
+review dialog. See [PRIVACY.md](PRIVACY.md).
+
+## Changing permissions
+
+Adding an entry to `permissions` or `host_permissions` requires a change to this file in the same pull request (the test above enforces
+that it at least lists every declared entry) and a note in the release description, because Chrome may disable the extension for
+existing users until they re-approve it.

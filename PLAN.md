@@ -1,0 +1,856 @@
+# PLAN.md — SDE-Deslop: Design System Linter (Zero-Cost Chrome/Edge DevTools Extension)
+
+> **Revision 3.** Revision 2 fixed the feasibility gaps in v1: how token provenance is detected, the permission model, closed Shadow DOM, cross-origin frames, the contrast engine, keyboard testing safety, scoring math, and scope. Revision 3 fixes the Chrome version floor, the axe-core coverage and performance gaps, and the mapping from CDP nodes to elements. It also limits the scope of cascade resolution, defines `DiscoveredPatterns`, adds auditing of interaction states and dark mode, and sets a realistic MVP timeline. Section 16 lists every change. Build instructions and hard rules are in `RULES.md`.
+
+---
+
+## 1. Product Overview
+
+A **Manifest V3 DevTools extension** for Chrome and Edge. It audits live rendered web apps for:
+
+- design-token drift
+- component inconsistency
+- accessibility failures
+- responsive layout breakage
+- "AI slop" UI patterns
+
+Every scan produces a **Design System Health Report**, so even a clean site gets useful output.
+
+### 1.1 Positioning: why this exists
+
+| Tool | What it does well | Gap this product fills |
+|---|---|---|
+| axe DevTools / Lighthouse | Accessibility rules, performance | No design-system discovery, no component consistency |
+| VisBug | Visual inspection and editing | No auditing, scoring, or reporting |
+| Project Wallace / CSS Stats | Stylesheet statistics | Analyzes source CSS, not the rendered result; knows nothing about components |
+| Polypane | Multi-viewport, accessibility | Paid standalone browser, no AI fix loop |
+
+**Differentiation (in priority order):**
+1. **Discovery.** Infers the *implied* design system (palette, spacing rhythm, type scale, radii, component variants) from the rendered page.
+2. **Component consistency.** Clusters buttons, inputs, cards and badges and reports outliers with property-level diffs, worst cluster first.
+3. **Closed fix loop.** Produces a redacted, reviewed prompt for the developer's own AI tool, then re-audits after hot reload to verify the fix.
+
+Accessibility is **table stakes, not a differentiator**. It is built on **axe-core** rather than reinvented, and engineering effort goes to pillars 1–3.
+
+---
+
+## 2. Non-Negotiable Constraints
+
+1. **Zero backend, zero recurring cost.** Everything runs client-side. No servers, no telemetry, no analytics.
+2. **Deterministic first, AI optional.** Every audit runs offline without AI. AI only drafts fixes.
+3. **Honest about uncertainty.**
+   - Every finding carries a confidence level.
+   - Checks that cannot be decided return `needs-review` and are not guessed. `needs-review` items never affect the score.
+4. **Privacy by construction.**
+   - Payloads contain structure and styles, never page copy by default.
+   - Redaction is best-effort, so **every outbound payload passes through a mandatory, editable review screen**.
+5. **Non-invasive.**
+   - The extension never writes attributes, classes or styles to the host DOM. The only exception is the overlay host element, which is excluded from all scans.
+   - It never activates page controls without explicit, per-run user consent (see §8.6).
+6. **Least privilege.** Host access is granted per origin at runtime. `debugger` is optional and only used for features that need it.
+
+---
+
+## 3. Success Metrics (the product is "done" against these)
+
+| Metric | Target | How it is measured |
+|---|---|---|
+| Precision, `definite` findings | ≥ 98% | Manual labeling on the eval corpus (§12.3) |
+| Precision, `likely` findings | ≥ 85% | Same |
+| Precision, `heuristic` findings | ≥ 60% | Same; muted by default if below |
+| Recall on seeded-defect fixtures | ≥ 90% | Automated, CI |
+| Time to first results (progressive) | < 300 ms | Playwright perf trace |
+| Native results for the first screen (viewport request: collect + analyze), 10k nodes, mid-tier laptop (4× CPU throttle in CI) | P95 < 1.5 s | Stress suite (§9.1a) |
+| axe-core results for the first screen (viewport request, runs separately), 10k nodes, same | P95 < 5 s, warm | Stress suite (§9.1a) |
+| Whole page (every request), 10k nodes, same | informational: no gate; the user sees results long before | Stress suite metrics |
+| Long task caused by the extension | none > 50 ms, **except** one axe run of a dense page (see measurements) | Long Animation Frames API in fixture |
+| Main-thread blocking during the native scan | No long task > 50 ms caused by the extension | Long Animation Frames API in fixture |
+| Incremental rescan per dirty batch | < 50 ms | Stress suite (mutation-heavy SPA) |
+| Unreviewed payload sends | 0 (enforced by type system and test) | Unit and E2E |
+
+---
+
+### Measured against these budgets (steps 15 and 17, v0.1 as built)
+
+Measured with `npm run test:stress` and `npm run eval` on a Windows laptop with little free RAM. **Timings on this machine vary by up to 2× between consecutive runs** (ten-thousand-node collection came out at 1.3 s and 2.7 s in the same five-run batch), so medians and best runs are reported next to P95, and no figure below should be read to better than about ±25%. The 4× CPU throttle is Chrome DevTools' (`Emulation.setCPUThrottlingRate`). Collection is timed inside the panel from `scan/start` to the last chunk; analysis is timed in Node and multiplied by the throttle.
+
+| Budget | Target | Measured | Status |
+|---|---|---|---|
+| Time to first results (1k nodes) | < 300 ms | warm median ≈ 190–210 ms; the first (cold) scan of a session 260–389 ms | met when warm, **not** when cold |
+| **Viewport-first (step 18):** native results for the first screen, 10k nodes, 4× throttle, P95 (viewport collect + analyze) | < 1.5 s | median ≈ 0.16–0.20 s, best ≈ 0.08–0.17 s, P95 ≈ 0.20–0.23 s; 188 elements reported (collect ≈ 0.15–0.2 s, analyze ≈ 8–13 ms scaled) | **met** |
+| **Viewport-first:** axe results for the first screen, 10k nodes, 4× throttle, P95, warm | < 5 s | warm median ≈ 3.6–3.7 s, best ≈ 3.0–3.5 s, P95 ≈ 3.8 s; ≈ 200 elements checked. The first request after a page load also loads axe-core: 4.8–5.5 s (mean 5.1) without preloading, 4.7–4.9 s (mean 4.8) with it, on four fresh pages each (`tests/bench/axe-cold.spec.ts`) | met warm; met cold by a narrow margin (≈ 0.1–0.3 s) |
+| Whole page, 10k nodes, 4× throttle (informational) | none | native collect for both requests ≈ 1.5–2.7 s (the walk costs ≈ 40 ms more than one pass); axe for the whole page still takes tens of seconds | no gate |
+| Native scan, 10k nodes, 4× throttle, P95 (collect + analyze), **single pass, before viewport-first** | < 1.5 s | P95 ≈ 2.5–3.0 s, median ≈ 2.3–2.6 s, best run ≈ 1.6–2.2 s across batches (collect median ≈ 2.1–2.3 s, analyze ≈ 0.25–0.35 s scaled; was 0.45–0.58 s before step 17) | **not met** |
+| Native scan, 5k nodes, same | no target | P95 ≈ 1.46 s | n/a |
+| Long animation frame caused by the extension during a scan | ≤ 50 ms | 0–165 ms in some runs, with no script attributed; a trace of a throttled 10k scan found no main-thread task over 30 ms (longest: a 21 ms scavenge), so these frames are not reproducible and may be this machine | **not met / unexplained** |
+| axe stage for the **whole** page, 10k nodes, 4× throttle, P95, single request, **before viewport-first** | < 5 s | did not finish within 45 s (4k dense nodes take 4–5 s **unthrottled**) | **not met**, no longer a gate (superseded by the viewport row) |
+| One axe run of a dense page blocks the main thread | ≤ 50 ms | the viewport request is one `axe.run` over ≈ 200 elements: ≈ 1.0 s unthrottled, ≈ 3.7 s at 4×, nearly all of it axe's fixed per-run cost of rebuilding the whole page's tree | **not met** (axe internals) |
+| Incremental rescan per dirty batch | < 50 ms | not implemented (§9.3 is not in the v0.1 build order) | not measured |
+| Dashboard changing 100 nodes/s | scan completes, no long frame | scans ≈ 750 elements, no long frame | met |
+| Virtualized list while scanned and checked | no stall | ≈ 34–55 fps at 4× throttle | met (no stall) |
+
+Findings behind the misses:
+
+- **Collection has a floor the budget sits under.** Without any extension code, reading the 25 computed-style properties, the two pseudo-element lookups, geometry and visibility for 10k elements costs about 360 ms unthrottled (styles ≈ 230, pseudo-elements ≈ 70, geometry ≈ 30), i.e. ≈ 1.4 s at 4× before the extension does anything else. The whole native budget at 4× is 1.5 s for collection **and** analysis, so no amount of tuning our own code reaches it while every property is read for every element. A CPU profile of the real scan (≈ 490 ms unthrottled per 10k) splits into style reads ≈ 28%, the main loop and snapshot allocation ≈ 17%, `sendMessage` ≈ 6%, geometry, pseudo-elements and the closed-shadow probe ≈ 4–5% each; nothing else is above 3%. No single style property dominates (the expensive ones are the shorthands: `borderRadius`, `outline`, `borderColor`, `padding`, about 7–10 ms per 10k each).
+- **Step 17 wins that are real:**
+  - `analyze()` for 10k elements fell from ≈ 0.45–0.58 s to ≈ 0.25–0.3 s scaled, by memoising the pure parsers (`parsePx`, `parsePxList`, `splitTopLevel`, colour parsing) by string: a page has a few dozen distinct style strings repeated across thousands of elements.
+  - Exclusions are evaluated with one `querySelectorAll` per root instead of `el.matches(<35 selectors>)` per element (the `matches` hotspot disappears from the profile; ≈ 8 ms per 10k).
+  - The scan loop no longer allocates a children iterator or looks up the window per element.
+  - Collection time itself did not move measurably: the gains are under the machine's run-to-run noise.
+- **Considered and not done.** (a) Skipping pseudo-element lookups by pre-scanning stylesheets for `::before`/`::after` rules would save ≈ 4%, but cross-origin stylesheets (common CDN CSS) cannot be read, which forces the full lookup on many real pages. (b) Dropping the properties no analyzer reads yet would save ≈ 3% but `discovery.ts` reads `borderColor` and v0.2 rules need `boxShadow`, `cursor` and `outline`. (c) Interning identical style sets across the wire would shrink messages and GC (a 10k page has about 11 distinct sets) but touches the snapshot contract, the messages and every consumer, for a few percent.
+- **What would meet the native budget** (each a product decision, none done): read styles only for elements that can matter (text, controls, painted boxes, scrollers) and give the rest defaults the analyzers ignore; or scan only what is near the viewport first and the rest on idle; or revise the budget to what the work costs (collection plus analysis ≈ 0.6 s per 10k elements unthrottled, so ≈ 2.4 s at 4×).
+- **The messaging pipeline is not the bottleneck.** All 10k elements reach the panel about 0.5 s after the scan starts.
+- **axe-core: the time is inside `axe.run`, in three rules.** Timing the extension's axe stage on 4k nodes shows `axe.run` is ≈ 97% of it; converting results, messaging and yielding together are under 50 ms. Run one rule at a time on a 4k dense page, `target-size` (≈ 1.3 s), `link-in-text-block` (≈ 0.7 s) and `color-contrast` (≈ 0.5 s) are ≈ 75% of the cost of everything we enable; the median rule costs ≈ 30 ms, which is axe's fixed cost per run (building the page tree and selector data, which every `axe.run` repeats for the whole page whatever the `include`). `color-contrast-enhanced` is not enabled. This corrects the step 15 note that no rule dominates.
+- **Chunk size is a trade-off with an optimum.** Total time is U-shaped in the chunk size (4k nodes, extension, one back-to-back comparison): 100 → 11–12 s, 200 → 7–8 s, 400 → 5.0–5.4 s, 600 → 4.2–4.7 s, 800 → 4.1–4.8 s, 1500 → 5.9–6.9 s, 5000 → 9–10 s. Small chunks pay the per-run fixed cost many times, large ones pay axe's superlinear cost inside one run. `axeChunkSize` is now 600 (was 400), worth about 10–15% on that comparison; the longest main-thread block per run grows slightly (≈ 0.6 → 0.7 s unthrottled). Any axe run of a dense page blocks the page's main thread for hundreds of milliseconds, so "no long task over 50 ms" cannot be met by chunking: a single run cannot be made shorter than axe's own fixed cost. In a plain page (no extension) the same rules were faster than in the extension's isolated world; that comparison is within the noise and is not relied on.
+- **axe cannot meet 5 s at 10k under 4× on dense pages.** 5 s at 4× is ≈ 1.25 s unthrottled; axe needs ≈ 4–5 s for 4k dense nodes. Meeting it would need either fewer rules (dropping the three heavy ones removes ≈ 75%), a smaller scope (viewport first), or a different budget. A realistic page of 1–3k nodes takes ≈ 1–3 s.
+- Measurement pitfalls found along the way: returning a 10 MB snapshot through Playwright's `evaluate` is far slower than the extension (it made the first numbers 5× too high), and a hidden tab has its timers and frames throttled, so the measured page must be in the foreground.
+
+**What viewport-first changes, and what it does not.** The two budgets that could not be met by tuning now apply to the *first results*, not to the whole page. The whole-page time is not faster (the extra walk costs ≈ 40 ms per 10k elements) and is no longer a gate; people see the first screen's findings, marked preliminary, while the rest streams in. Still unmet: the long task of one axe run (a single run cannot be shorter than axe's fixed cost), the cold first accessibility request (≈ 4.7–4.9 s, within noise of the budget, because axe-core loads on demand), and the unexplained 70–165 ms animation frames during native scans on this machine.
+
+### Eval corpus status (PLAN §13.3)
+
+`tests/eval/corpus/` holds **15 synthetic pages** (marketing, dashboard, e-commerce, docs, blog, auth form, pricing, AI-generated landing, portfolio, news, mobile, settings form, web components, embeds, and a clean design-system page) authored with a known ground truth and labelled by **one reviewer**. That is a regression suite, **not** the §13.3 corpus: it has no real sites and no second reviewer, so its precision figures say nothing about real-world precision.
+
+Result at step 15: 21 findings, 0 false positives (definite 12/12, likely 8/8, heuristic 1/1), 21 of 23 seeded defects found (91.3%). The two misses are placeholder-only inputs: axe-core accepts a placeholder as an accessible name and SDE-Deslop inherits that. Bait pages (a wide banner inside its own scroller, a gradient headline, a clean design system) produced no failing findings. The §13.3 release gate on real sites is **not met** because it has not been run.
+
+## 4. Tech Stack
+
+| Concern | Choice | Notes |
+|---|---|---|
+| Extension | Manifest V3, `minimum_chrome_version: "129"` | 129 is the first version with `scheduler.yield()`. Tested on Chrome stable/beta and Edge stable. `utils/yield.ts` still falls back to `MessageChannel` defensively |
+| Build | Vite + `@crxjs/vite-plugin` + TypeScript (strict) | Content script injected dynamically via CRXJS `?script` import |
+| Panel UI | React 19 + Tailwind (panel only) | |
+| Page overlay | Custom element `<ui-lint-overlay>` with closed shadow root | Excluded from scans by identity, not by attribute |
+| Accessibility engine | **axe-core** (MPL-2.0) | Contrast (incl. large-text and background resolution), target-size, ARIA, names, roles |
+| Color math | `culori` | CIEDE2000 ΔE for palette clustering and token matching |
+| APCA | `apca-w3` | **Advisory only, unscored.** Review the license before v0.2 and drop it if incompatible |
+| Testing | Vitest (analyzers), Playwright with unpacked extension (E2E, perf), labeled eval corpus | |
+
+---
+
+## 5. Architecture
+
+### 5.1 Contexts and messaging
+
+```
+DevTools panel (React)  ──port──▶  Service worker  ──tabs.sendMessage(frameId)──▶  Content script (every frame)
+        ▲                               │                                               │
+        │                               ├── chrome.debugger (optional CDP features)      ├── scanner / collectors
+        │                               ├── AI fetch (BYOK, local LLMs)                  └── overlay
+        └── chrome-ai.ts (LanguageModel, window context)
+```
+
+- The panel gets `tabId` from `chrome.devtools.inspectedWindow.tabId`.
+- Once an origin is granted, the service worker registers a **dynamic content script** with `chrome.scripting.registerContentScripts` (`allFrames: true`, `persistAcrossSessions: true`). It injects automatically on reload and navigation within that origin.
+- Results from each frame carry `frameId` and are merged in the service worker. Cross-origin frames are scanned when their origin is also granted. The panel offers a one-click grant for each discovered frame origin.
+- All messages use a typed discriminated union (`types/messages.ts`) and are validated at runtime with a tiny schema guard. Messages that don't validate are dropped.
+
+### 5.2 Pipeline
+
+```
+collect (content, time-sliced)  →  snapshot (serializable)  →  analyze (pure, in panel worker)  →  score  →  render
+```
+
+- **Collectors** are the only code that touches the DOM. They run in chunks under `scheduler.yield()` / `requestIdleCallback`, with an 8 ms slice budget.
+- **Analyzers** are pure functions of `PageSnapshot`. They run in a **Web Worker inside the panel**, so they never compete with the inspected page's main thread.
+- **axe-core is a separate, streamed stage.** It runs after the native results are on screen, in subtree chunks (`axe.run({ include: [chunk] })`, with a yield between chunks), with exclusions applied. Its results are normalized into `AuditIssue`. The Health Report never waits for axe.
+
+### 5.3 Repository structure
+
+```
+sde-deslop/
+├── manifest.json
+├── vite.config.ts
+├── package.json
+├── tsconfig.json
+├── docs/
+│   ├── PRIVACY.md                 # Store-facing privacy policy (no data collected)
+│   ├── PERMISSIONS.md             # Per-permission justification for store review
+│   └── LOCAL_LLM_SETUP.md         # OLLAMA_ORIGINS / LM Studio CORS instructions
+├── packages/
+│   └── vite-plugin/               # @ui-lint/vite-plugin (dev-only source hints)
+└── src/
+    ├── types/
+    │   ├── snapshot.ts            # PageSnapshot, ElementSnapshot, FrameSnapshot
+    │   ├── audit.ts               # AuditIssue, AuditReport, ComponentCluster, Confidence
+    │   ├── tokens.ts              # TokenSet, DiscoveredPatterns, TokenProvenance
+    │   ├── config.ts              # RuleConfig, ScoringConfig, Exclusions, Baseline
+    │   └── messages.ts            # Typed message union + runtime guards
+    ├── background/
+    │   ├── service-worker.ts      # Router, permission flow, dynamic script registration, frame merge
+    │   ├── cdp.ts                 # Debugger session manager (attach / detach-in-finally / conflict detection)
+    │   ├── stylesheet-fetch.ts    # Fetches cross-origin CSS text for granted origins (token provenance)
+    │   └── ai-providers.ts        # OpenAI, Anthropic, Gemini, OpenRouter, Ollama, LM Studio adapters
+    ├── content/
+    │   ├── index.ts               # Entry, port handling, MutationObserver (dirty-subtree tracking)
+    │   ├── element-registry.ts    # WeakMap<Element, id> + WeakRef reverse map; never touches the DOM
+    │   ├── scanner.ts             # Time-sliced walker: open + closed shadow roots, frames, pseudo-elements
+    │   ├── stylesheet-index.ts    # CSSOM + adoptedStyleSheets index: declarations using var() vs literals
+    │   ├── axe-runner.ts          # Scoped axe-core execution + normalization
+    │   ├── exclusions.ts          # [data-uilint-ignore], user selectors, known third-party widget signatures
+    │   ├── redactor.ts            # Best-effort secret/PII masking (values, text, selectors, URLs)
+    │   └── overlay.ts             # Highlighter (scroll-into-view, sticky/fixed aware, resize-safe)
+    ├── analyzers/                 # Pure TypeScript; no DOM or Chrome APIs
+    │   ├── index.ts               # Orchestration, dedupe, scoring, caps, explanation text
+    │   ├── discovery.ts           # Palette, spacing base, type scale, radii, variant inference
+    │   ├── tokens.ts              # Token conformance using provenance tiers (§8.2)
+    │   ├── typography.ts
+    │   ├── spacing.ts
+    │   ├── layout.ts              # Overflow culprits, clipped text, nested scroll, fixed/sticky obstruction
+    │   ├── a11y-normalize.ts      # axe results → AuditIssue (+ needs-review bucket)
+    │   ├── keyboard.ts            # Static structure + CDP-verified handler/focus data (§8.6)
+    │   ├── component-cluster.ts   # Detection, grouping, mode-based outliers, ranking
+    │   └── deslop-heuristics.ts   # Explainable heuristic rules, each with a written rationale
+    ├── devtools/
+    │   ├── devtools.html / devtools.ts
+    │   └── panel/
+    │       ├── App.tsx            # Health · Issues · Components · Viewports · Baselines · Settings
+    │       ├── analysis.worker.ts # Runs analyzers off the main thread
+    │       ├── components/        # HealthReportView, ScoreHeader, DiscoveryPanel, ComponentReport,
+    │       │                      # IssueList, ViewportSwitcher, BaselineManager, PermissionGate,
+    │       │                      # PayloadReviewModal, FixExporter
+    │       └── utils/             # prompt-builder, chrome-ai, report-exporter
+    └── tests/
+        ├── analyzers/             # Unit tests (pure)
+        ├── fixtures/              # Seeded-defect pages (shadow DOM, iframes, sticky, overflow, tokens)
+        ├── e2e/                   # Playwright + unpacked extension
+        ├── stress/                # 5k / 10k nodes, virtualized list, live dashboard
+        └── eval/                  # Labeled real-site corpus + precision report script
+```
+
+---
+
+## 6. Data Contracts
+
+### 6.1 Snapshot (`types/snapshot.ts`)
+
+```typescript
+export type ContextKind =
+  | 'main'
+  | 'iframe-same-origin'
+  | 'iframe-cross-origin'   // scanned only when origin granted
+  | 'shadow-open'
+  | 'shadow-closed';        // reached via chrome.dom.openOrClosedShadowRoot
+
+export interface ElementSnapshot {
+  id: string;                       // From element-registry (WeakMap); never written to DOM
+  frameId: number;
+  context: ContextKind;
+  selector: string;                 // Redacted, stable-preferring selector (§9.2)
+  structuralSignature: string;      // Hash of tag + role + child-shape; used for re-location and grouping
+  sourceHint?: string;              // Dev origins only (§10)
+  tagName: string;
+  role: string | null;              // Computed role (axe utility), not just the attribute
+  accessibleName?: string;          // Redacted, ≤ 40 chars, only collected for interactive elements
+  rectDoc: Rect;                    // Document coordinates (scroll-independent)
+  rectViewport: Rect;               // Viewport coordinates at scan time
+  visible: boolean;                 // Non-zero box, not visibility:hidden, not clipped away
+  positioning: {
+    position: string;
+    zIndex: string;
+    scrollContainerId?: string;
+  };
+  styles: ComputedStyleSubset;      // Resolved values only (see note)
+  pseudo?: { before?: PseudoSnapshot; after?: PseudoSnapshot };
+  childCount: number;
+  textLength: number;               // Length only; text itself is not collected
+}
+
+// NOTE: getComputedStyle returns resolved values. Whether a value came from a
+// CSS variable is NOT knowable from computed style; that is answered by
+// TokenProvenance (§8.2), never inferred from ElementSnapshot.
+
+export interface PseudoSnapshot {
+  contentKind: 'none' | 'empty' | 'decorative' | 'text';  // 'text' = renders readable characters
+  color: string;
+  backgroundColor: string;
+  rect?: Rect;
+}
+
+export interface DiscoveredPatterns {
+  isSuggestionOnly: true;
+  palette: Array<{ value: string; roleHint: 'surface' | 'text' | 'accent' | 'border' | 'unknown';
+                   usageWeight: number; mergedValues: string[] }>;
+  spacing: { base: number | null; coverage: number; scale: number[] };   // px
+  typeScale: { ratio: number | null; fit: number;                       // R²
+               steps: Array<{ fontSize: number; fontWeight: number; lineHeight: number; count: number }> };
+  fontFamilies: Array<{ family: string; count: number }>;
+  radii: Array<{ value: number; count: number }>;
+  variants: Record<'button' | 'input' | 'card' | 'badge', number>;
+}
+
+export interface TokenProvenance {
+  elementId: string;
+  property: 'color' | 'background-color' | 'border-color' | 'padding' | 'gap' | 'border-radius' | 'font-size';
+  source: 'cdp-matched' | 'stylesheet-index' | 'value-match' | 'unknown';
+  usesVar: boolean | null;          // null when unknowable
+  varName?: string;
+  literal?: string;
+}
+```
+
+### 6.2 Audit output (`types/audit.ts`)
+
+```typescript
+export type Severity = 'critical' | 'warning' | 'info';
+export type Confidence = 'definite' | 'likely' | 'heuristic';
+export type Outcome = 'fail' | 'needs-review';   // needs-review is never scored
+
+export type RuleCategory =
+  | 'accessibility' | 'layout-responsive' | 'component-consistency'
+  | 'color-token' | 'typography' | 'spacing-radius' | 'ai-slop-heuristic';
+
+export interface AuditIssue {
+  dedupeKey: string;                // `${ruleId}::${groupSignature}::${normalizedValue}`; stable across scans
+  ruleId: string;
+  source: 'native' | 'axe';
+  category: RuleCategory;
+  severity: Severity;
+  criticalDomain?: 'accessibility' | 'layout';
+  confidence: Confidence;
+  outcome: Outcome;
+  title: string;
+  explanation: string;              // Why flagged + exact score impact
+  evidence: Record<string, string>; // e.g. { ratio: '2.8:1', required: '4.5:1', fg: '#9ca3af', bg: '#ffffff' }
+  occurrenceCount: number;
+  elementIds: string[];
+  selectors: string[];
+  currentValue: string;
+  expectedValue?: string;
+  fix: string;                      // Concrete CSS/Tailwind instruction
+  helpUrl?: string;                 // WCAG / axe docs link
+}
+
+export interface ComponentCluster {
+  clusterId: string;
+  componentType: 'button' | 'input' | 'select' | 'card' | 'badge';
+  detectionConfidence: Confidence;  // Buttons/inputs definite; cards/badges likely or heuristic
+  sizeBucket: 'sm' | 'md' | 'lg';
+  consistencyScore: number;         // 0–100; clusters sorted ascending
+  totalInstances: number;
+  recommendedSpec: Record<string, { value: string; share: number }>; // Mode value + agreement share
+  outliers: Array<{ elementId: string; selector: string; sourceHint?: string;
+                    diffs: Record<string, { actual: string; expected: string }> }>;
+}
+
+export interface AuditReport {
+  schemaVersion: 2;
+  url: string;                      // Query string and fragment stripped
+  viewport: { label: 'mobile' | 'tablet' | 'desktop' | 'custom'; width: number; height: number; emulated: boolean };
+  timestamp: number;
+  score: number;                    // The ONE headline score (0–100)
+  scoreExplanation: string[];       // Ordered, human-readable derivation lines
+  categoryScores: Record<RuleCategory, {
+    score: number | null;           // null = not applicable on this page (weight redistributed)
+    weight: number; effectiveWeight: number;
+    applicableChecks: number; failedChecks: number; deductions: number;
+  }>;
+  criticalIssues: AuditIssue[];
+  issues: AuditIssue[];
+  needsReview: AuditIssue[];
+  clusters: ComponentCluster[];
+  discovered: DiscoveredPatterns;   // Suggestions only (§8.1)
+  coverage: {
+    scannedElements: number; framesScanned: number; framesSkipped: Array<{ origin: string; reason: 'not-granted' | 'error' }>;
+    closedShadowRootsScanned: number; excludedSubtrees: number;
+    a11yCoverage: { axeElements: number; nativeFallbackElements: number }; // Closed roots: native fallback only
+    provenanceSource: TokenProvenance['source'];   // Best tier available this run
+    cdpFeatures: Array<'viewport' | 'matched-styles' | 'keyboard-walk' | 'listeners'>;
+  };
+  timing: { collectMs: number; axeMs: number; analyzeMs: number; totalMs: number };
+}
+```
+
+---
+
+## 7. Permissions, Manifest & Browser Compatibility
+
+### 7.1 `manifest.json`
+
+```json
+{
+  "manifest_version": 3,
+  "name": "SDE-Deslop",
+  "version": "0.1.0",
+  "minimum_chrome_version": "129",
+  "description": "Audit rendered pages for design-system health, component consistency, accessibility, and UI quality.",
+  "devtools_page": "src/devtools/devtools.html",
+  "permissions": ["storage", "scripting"],
+  "optional_permissions": ["debugger"],
+  "optional_host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "src/background/service-worker.ts", "type": "module" }
+}
+```
+
+### 7.2 Why this shape
+
+- **`activeTab` is not used.** It is granted only by toolbar, context-menu or shortcut gestures, never by opening DevTools.
+- **Host access is requested per origin.** `chrome.permissions.request({ origins: ['https://app.example.com/*'] })` runs from a **PermissionGate** button in the panel. `<all_urls>` in `optional_host_permissions` only sets the ceiling, and the user grants exact origins.
+- **AI endpoints use the same mechanism.** The extension requests `https://api.anthropic.com/*`, `http://localhost/*` and `http://127.0.0.1/*` only when the user enables that provider.
+- **`debugger` is requested on first use of any CDP feature** (§8.7), with a plain explanation of the "is debugging this browser" infobar.
+
+### 7.3 CDP session rules (`background/cdp.ts`)
+
+- One session manager per tab:
+  - `attach` sits in `try`.
+  - An `"Another debugger is already attached"` error is shown as a named conflict ("Close Playwright/Puppeteer/other extension and retry").
+  - `detach` always runs in `finally`.
+  - `chrome.debugger.onDetach` is handled for user-cancelled sessions.
+- Sessions are **short-lived**: attach → run the feature → restore emulation → detach. The extension never stays attached between features.
+- **Mapping elements to CDP nodes** (needed by matched styles, listeners and forced states) works without touching the DOM:
+  1. `Runtime.enable` and find the execution context whose `auxData.type === 'isolated'` and whose origin is this extension. That is the content script's world.
+  2. `Runtime.evaluate` `globalThis.__uilint.lookup(id)` in that context. It returns the element as a `RemoteObject`.
+  3. `DOM.requestNode({ objectId })` gives the `nodeId`; listener calls use the `objectId` directly.
+  4. **Fallback** if step 1 isn't exposed: `DOM.getDocument({ depth: -1, pierce: true })`, then `DOM.querySelector` by the element's selector, checked against `structuralSignature`. A mismatch counts as a skip, never a guess.
+  - The `__uilint` global lives only in the isolated world, so the page can't see it. A **day-1 spike in v0.3** proves step 1 on Chrome and Edge before any feature depends on it.
+- Every CDP feature has a non-CDP fallback that is shown in the UI, and the results record which mode produced them.
+
+### 7.4 Browser matrix (verified in CI and manually before each release)
+
+| Feature | Chrome | Edge | Fallback |
+|---|---|---|---|
+| Scan, axe, discovery, clusters | ✓ | ✓ | n/a |
+| Closed shadow roots (`chrome.dom`) | ✓ | ✓ | Counted as skipped |
+| CDP emulation / matched styles / input | ✓ | ✓ | Manual resize guidance / stylesheet index / static-only keyboard |
+| Built-in AI (`LanguageModel`) | Feature-detected | Feature-detected | Copy Prompt |
+
+---
+
+## 8. Analyzer Specifications
+
+Each analyzer documents its **inputs, algorithm, confidence and thresholds**. Thresholds are configurable and their defaults are listed here.
+
+### 8.1 Discovery (`discovery.ts`): suggestions, never enforced
+
+- **Palette:**
+  - Gather the colors used by visible elements, weighted by rendered area for backgrounds and by text length for foregrounds.
+  - Merge colors within **ΔE2000 < 2.3**, which is about one just-noticeable difference.
+  - Assign role hints (`surface`, `text`, `accent`, `border`) from usage context.
+- **Spacing base:**
+  - Gather padding, gap and margin values (px).
+  - Test candidate bases {2, 4, 6, 8} and choose the largest base that explains ≥ 80% of values within ±1 px.
+  - The tolerance is `min(1 px, base / 8)`. A flat ±1 px lets small bases explain almost any integer (base 4 covers 75% of random values, base 2 covers all), so they would win by default. *(Revision 3.1)*
+  - Output the observed scale.
+- **Type scale:**
+  - Gather the distinct (size, weight, line-height) tuples, counted by text-bearing elements.
+  - Merge sizes within 3% of each other into one step, then fit `ln(size)` against step rank.
+  - Report a modular ratio when R² ≥ 0.9 **and** every log-gap between steps is within [median/2.5, median×2.5]. Otherwise report "no consistent ratio". Rank regression alone accepts any rising set of sizes. *(Revision 3.1)*
+- **Radii:** frequency table. Values within 1 px are merged.
+- **Variants:** report the button/input/card variant counts from clustering.
+- Output a `DiscoveredPatterns` object marked `isSuggestionOnly: true`. **"Adopt as token baseline"** opens an editable diff and saves only after confirmation. Export formats are CSS `:root`, Tailwind `theme`, and W3C Design Tokens JSON.
+
+### 8.2 Token conformance (`tokens.ts`): provenance tiers
+
+Computed styles cannot reveal `var()` usage, so the analyzer uses the best tier available and reports which tier it used:
+
+| Tier | Mechanism | Confidence ceiling | Cost |
+|---|---|---|---|
+| 1. `cdp-matched` | `CSS.getMatchedStylesForNode` for each element | `definite` | Needs `debugger`; sampled (≤ 300 representative elements: cluster members + top-palette users) |
+| 2. `stylesheet-index` | Index same-origin CSSOM + `adoptedStyleSheets` declarations (literal vs `var()`); cross-origin sheets fetched as text by the service worker for granted origins; match via `element.matches()` on sampled elements. **Approximate cascade, deliberately limited:** order by `!important`, then `@layer` order, then specificity, then source order; evaluate `@media` with `matchMedia`. For anything else that can't be resolved for certain (`@container`, `@scope`, `@supports` edge cases, inline `style` set by JS, a computed value that disagrees with the winning declaration), the property falls back to `unknown`. It never guesses. | `likely` | No extra permission; CSS-in-JS sheets included via CSSOM |
+| 3. `value-match` | Compare resolved values against the user's adopted/imported token set (ΔE < 2.3, ±0.5 px) | `likely` (off-token value) | Requires a token set |
+| 4. `unknown` | None of the above | No token-provenance findings emitted | n/a |
+
+The rule "hardcoded color where a token exists" fires **only** at tier 1 or 2. At tier 3 the claim is weaker and phrased that way: "value is not in your token set."
+
+### 8.3 Accessibility (`axe-runner.ts` → `a11y-normalize.ts`)
+
+- axe-core runs with WCAG 2.2 A/AA tags plus `best-practice`. AAA is an optional toggle.
+- Mapping:
+  - axe `violations` → `outcome: 'fail'`, `confidence: 'definite'`
+  - axe `incomplete` → `outcome: 'needs-review'`, shown in its own tab and **unscored**
+- **Contrast:** axe's `color-contrast` rule covers large-text thresholds (18pt / 14pt bold → 3:1), background resolution through `elementsFromPoint`, and pseudo-element content. The extension adds **APCA Lc** to the evidence as advisory, unscored info.
+- **Critical (accessibility)** defaults:
+  - normal text contrast < 3:1, or large text < 2:1
+  - a keyboard trap (§8.6)
+  - a primary interactive control with no accessible name
+  - a focusable control fully obscured by fixed/sticky content when focused (WCAG 2.4.11)
+- **Closed shadow roots:** axe-core cannot enter closed shadow roots. Text inside them gets a **native fallback contrast check**:
+  - walk up the composed tree to find the first opaque background, compositing `opacity` and alpha along the way
+  - if a gradient, image, `backdrop-filter` or overlapping positioned box is involved → `needs-review`
+  - otherwise WCAG ratio with the large-text rule, at confidence `likely`
+  - other axe rules (ARIA, names) are reported as **not covered** in `a11yCoverage`, never as passing
+- **Target size:** axe `target-size` (24×24, WCAG 2.2 AA), plus an optional 44×44 mobile profile that only reports info-level findings.
+
+### 8.4 Layout & responsive (`layout.ts`)
+
+- **Horizontal overflow (definite):** the page overflows when `documentElement.scrollWidth > clientWidth`.
+  - **Culprits** are the outermost visible elements with `rectDoc.right > viewportWidth` and no ancestor that clips or scrolls them (`overflow: hidden|clip|auto|scroll`).
+  - Only culprits are reported, not their descendants.
+  - It is **critical (layout)** when a culprit holds primary content (main landmark, or > 30% of viewport height).
+- **Clipped text (likely):** `scrollWidth > clientWidth + 1` with `overflow: hidden` and no `text-overflow: ellipsis` / line-clamp.
+- **Nested scroll containers (heuristic):** a vertical scroller inside a vertical scroller, where both are taller than 50% of the viewport.
+- **Fixed/sticky obstruction (likely):** fixed/sticky boxes that cover > 25% of a mobile viewport. Focus obscuring is handled in §8.6.
+
+### 8.5 Component clustering (`component-cluster.ts`)
+
+**Detection:**
+
+| Type | Signals | Detection confidence |
+|---|---|---|
+| button | `<button>`, `input[type=button/submit]`, computed role `button`, or `<a>` with button styling (padding ≥ 6 px on both axes and a background or border, inline-block/flex) | definite / likely for styled links |
+| input / select | Native form controls, `role=textbox/combobox/listbox` | definite |
+| card | Box with (shadow or border + radius ≥ 4 px) and padding ≥ 12 px and ≥ 2 children and width ≥ 160 px; **boosted** when ≥ 3 siblings share its `structuralSignature` | likely (with siblings) / heuristic |
+| badge | Height ≤ 28 px, text length ≤ 20, radius ≥ height/3, background differs from parent | heuristic |
+
+**Grouping:** type, then size bucket by height (sm < 32 px, md 32–44 px, lg > 44 px for buttons/inputs; card buckets by width tertile), then variant. Variants are found by clustering background color (ΔE < 5), so primary, secondary and ghost buttons are not flagged against each other.
+
+**Outliers:**
+- For each property (radius, padding, font-size/weight, height, border width), find the mode.
+- An instance is an outlier when its value differs from the mode, the mode's share is ≥ 60%, and the group has ≥ 4 members.
+- `consistencyScore = 100 × (1 − outlierPropertyCount / (members × properties))`.
+
+### 8.6 Keyboard (`keyboard.ts`)
+
+**Static pass (no permissions):**
+- Clickable non-semantic elements with `cursor: pointer` plus a role-less `div`/`span` and no tabindex → `likely`. Click listeners can't be seen without CDP.
+- Positive `tabindex` → `definite`.
+- `role=button` without tabindex → `definite`.
+
+**CDP pass (opt-in "Interactive keyboard check"):**
+1. **Real Tab traversal.** Send Tab through `Input.dispatchKeyEvent` (trusted events, so `:focus-visible` behaves as it does for real users). Record the `activeElement` sequence, up to N = 200 stops or until focus returns to the start.
+2. **Focus-ring check.** At each stop, compare computed outline, box-shadow, border and background against the unfocused snapshot. No visible delta → `definite` fail.
+3. **Trap detection.** If focus cycles inside a subtree that is not a modal (`aria-modal` / `<dialog open>`), or stops moving, report a `definite`, critical failure.
+4. **Focus obscured.** Compare the focused element's rect with the fixed/sticky boxes on top of it.
+5. **Keyboard handlers without activating anything.** `DOMDebugger.getEventListeners` (depth 0, plus ancestors up to document) on custom `role=button` elements:
+   - a `keydown`/`keyup`/`keypress` listener on the element → pass
+   - only a delegated listener on an ancestor → `needs-review`
+   - only `click` → `likely` fail
+
+**Activation testing** (pressing Enter/Space) is **off by default**. When enabled, it only runs on dev origins (§10), requires a per-run confirmation, and skips any element whose name or nearby text matches a destructive pattern (delete, remove, pay, buy, submit, logout, confirm, send), as well as anything inside a `form` with a submit button.
+
+### 8.7 Multi-viewport (CDP, opt-in)
+
+- `Emulation.setDeviceMetricsOverride` cycles through presets: Mobile 375×812 @3x with mobile and touch, Tablet 768×1024 @2x, Desktop 1440×900 @1x. Custom presets are allowed.
+- After each override:
+  - wait for `requestAnimationFrame` × 2 and fonts ready
+  - wait for a quiet period with no mutations for 300 ms, or a 2 s cap
+  - then rescan
+- `Emulation.clearDeviceMetricsOverride` runs in `finally`.
+- **Fallback:** the panel shows the current width and tells the user to use DevTools Device Mode. Scans are then labeled `emulated: false`.
+
+### 8.7b Interaction states & color schemes (CDP, opt-in)
+
+Without this, only the default state is audited. With it:
+- **Forced states:** `CSS.forcePseudoState` applies `:hover`, `:focus-visible`, `:active` and `:disabled`-styled variants to each **cluster member** (not every element), one state at a time. Each state is re-collected and the forced state cleared in `finally`.
+  - Rules that use this: contrast in each state, state-variant consistency across a cluster ("3 of 9 primary buttons have no hover change"), and a focus ring present in the forced `:focus-visible` state.
+- **Color schemes:** `Emulation.setEmulatedMedia({ features: [{ name: 'prefers-color-scheme', value: 'dark' }] })` reruns discovery and contrast. The Health Report then shows light and dark side by side. Also optional: `prefers-reduced-motion` and `forced-colors: active` smoke checks.
+- **Without CDP:** the extension audits only whatever state and scheme the page is in, and labels the report that way.
+
+### 8.8 Typography & spacing (`typography.ts`, `spacing.ts`)
+
+- Off-scale font size, line-height, padding, gap or radius compared with the discovered or adopted scale → `likely` when the scale's coverage is ≥ 80%, otherwise `heuristic`.
+- More than 3 font families in use → `likely`.
+- Line-height < 1.2 on body text with ≥ 2 lines → `likely`.
+
+### 8.9 De-slop heuristics (`deslop-heuristics.ts`)
+
+Every rule ships with an explanation, a fixture, and a measured precision. Rules below 60% precision are cut or muted by default. Initial set:
+
+- Stacked shadows ≥ 3 layers on nested cards
+- Gradient text or a background gradient using a hue outside the discovered palette
+- Emoji used as an icon in buttons or headings
+- Glassmorphism (`backdrop-filter` blur) over low-contrast text
+- Uniform "rounded-2xl everything", where radius variance is ≈ 0 across all component types
+- Center-aligned body paragraphs over 3 lines
+
+All of these are `heuristic` and count toward the 5% category only.
+
+---
+
+## 9. Scanner, Performance & Stability
+
+### 9.1 Collection strategy
+
+- **Walk:**
+  - Use `TreeWalker` over elements.
+  - Descend into `element.shadowRoot`, or `chrome.dom.openOrClosedShadowRoot(element)` for closed roots.
+  - Same-origin `iframe.contentDocument` is reached directly. Cross-origin frames are handled by their own content-script instance.
+- **Read-only discipline:**
+  - Collectors never write to the DOM, so layout is computed at most once per scan.
+  - `getComputedStyle` reads go through a property subset so unused properties aren't serialized.
+- **Pseudo-elements:** only read for elements with `textLength > 0` or a styled box. A cheap pre-filter skips `content: none`.
+- **Time slicing:** 8 ms chunks with `scheduler.yield()`. Partial results stream to the panel, which renders the Health Report progressively.
+- **Exclusions:**
+  - `[data-uilint-ignore]` subtrees
+  - user selectors
+  - a built-in signature list: common chat widgets, cookie-consent frameworks, ad iframes
+  - the overlay host
+
+### 9.1a Viewport-first scanning (step 18)
+
+A full scan of a very large page cannot meet the budgets of §3 (measured in §3), and people look at the first screen first. A scan is therefore split into **phases** that share a session id. Phases are optional on every request: a request without `phase` does the whole page in one pass, as before (the stress helpers and old callers use that).
+
+- **Requests** (`scan/start`, `axe/start`, and their content-script forms) carry `phase?: 'viewport' | 'rest'` and `sessionId?`. A 'viewport' request creates a content-side session; a 'rest' request of the same `sessionId` continues it. A 'rest' request with a missing or different session simply does everything, because nothing is known to be reported.
+- **What the viewport request collects.** Elements whose rect intersects the viewport plus a margin (`viewportMarginPx`, 200), and their ancestors so parent ids resolve. The walk still reads one rect per element; styles, pseudo-elements and the rest are read only for what is collected. The rest request skips collected elements (`ScanSession.collected`) and still walks into shadow roots and same-origin frames of hosts the viewport pass saw.
+- **Axe.** The viewport request runs the element-level rules on the subtree units that are on screen (`planPhasedChunks`, one `axe.run` for all of them when they fit one chunk) and skips the page-level rules. **Oversized containers (`body`, `main`...) are checked by the rest request**: checking one means excluding all of its children, which cost ≈ 1.9 s against ≈ 0.7 s for the whole first screen on a 10k page. So a violation on a container element itself appears only in the rest results. The rest request runs the page-level rules, the units not yet checked and the containers. `AxeSession.reported` guarantees an element is reported once per rule and result kind.
+- **Union equals a full scan.** The planner returns exactly the units and containers of `planChunks` split in two, and the native phases are disjoint by construction; both are covered by unit tests, and by e2e tests that compare the selectors and the axe findings of a phased run with a single pass on a 3000-element page.
+- **Small pages do it in one request.** If the document has at most `viewportFirstMinElements` (1500) elements, the viewport request does the whole page and reports `coversPage` in the frame meta; the rest request then returns at once and the result is final after the first request. Results for such a page are never preliminary.
+- **Order** (the store runs one request at a time; there is no grace window between phases, only after the last request of a kind). Large page: native viewport → axe viewport → native rest → axe rest. Small page: native viewport (= all) → axe viewport (= all) → rest requests (no-ops). The native timeout restarts per native request and is cleared while the accessibility request works. If the accessibility run fails or times out, the native rest request still runs.
+- **Preliminary results.** Until the native rest request has finished, the worker reports `coverage: 'viewport'` and the panel shows "Viewport checked · N elements so far" with a banner and the score marked preliminary. Duplicates are removed by element id in the worker; counts (closed roots, excluded subtrees) only grow.
+- **Preloading axe-core.** A viewport scan request starts `import('axe-core')` without waiting for it (`preloadAxe`), so the module is parsed while the native pass works. It is still on demand (nothing loads at page load) and saves ≈ 0.3 s of the cold accessibility request; the native viewport time did not change measurably.
+- **Config:** `viewportMarginPx`, `viewportFirstMinElements` in `RuleConfig`.
+
+### 9.2 Identity & selectors
+
+- `element-registry.ts` keeps a `WeakMap<Element, string>` and a `Map<string, WeakRef<Element>>`. The host DOM is never modified.
+- Selector preference:
+  1. `[data-testid]`, `[data-test]` or `id`, when stable-looking: not a UUID, not a long hex string, not an email
+  2. a short class path, skipping hashed CSS-module or Tailwind-arbitrary classes
+  3. `nth-of-type` path
+- Selectors are redacted (§11.2).
+
+### 9.3 Incremental rescans
+
+- `MutationObserver` marks dirty subtree roots. The debounce defaults to 400 ms and is configurable from 150 to 2000 ms, or manual-only.
+- Only the dirty subtrees are re-collected. The full-page analyzers (discovery, clustering) are recomputed in the worker from the merged snapshot, which is cheap because it is pure data.
+- **Back-pressure:** if mutations arrive faster than rescans finish, the scanner coalesces them and shows a "page is busy — paused live updates" badge instead of falling behind.
+
+---
+
+## 10. Source Mapping (Dev-Only)
+
+- **Dev origins:** `localhost`, `127.0.0.1`, `[::1]`, `*.local`, plus a user allowlist. Source hints are **never collected** on other origins, even if the attributes exist.
+- **v0.4 — `@ui-lint/vite-plugin`:**
+  - Injects `data-source="relative/path.tsx:line:col"` on JSX elements only under `vite serve` (`apply: 'serve'`).
+  - Paths are relative to the project root, never absolute.
+  - **Evaluate adopting or wrapping `code-inspector-plugin` first.** It already supports Vite, Webpack, Rspack and Turbopack, and reusing it would make the Next.js milestone cheap.
+- **Stretch — Next.js:** only if the evaluation above doesn't cover it. Webpack/Babel first, Turbopack after. It ships as a separately versioned package with a compatibility table.
+- Without hints, selectors plus `structuralSignature` remain the universal fallback.
+
+---
+
+## 11. AI Remediation & Privacy
+
+### 11.1 Modes (all zero-cost to operate)
+
+| Mode | Where it runs | Setup notes shown in-panel |
+|---|---|---|
+| **Copy Prompt / JSON** (default) | Clipboard → Cursor, Gemini CLI, or any coding assistant | None |
+| Ollama | `http://localhost:11434/v1` | Requires `OLLAMA_ORIGINS=chrome-extension://*`; the panel probes and shows a fix-it card on CORS failure |
+| LM Studio | `http://localhost:1234/v1` | Requires "Enable CORS" in server settings |
+| Chrome built-in AI | `LanguageModel` in the panel window | Feature-detect `availability()`; handle `downloadable` with an explicit download step |
+| BYOK | Service worker → provider | Keys in `chrome.storage.local` only. Anthropic requests send `anthropic-dangerous-direct-browser-access: true`. Keys are never logged or included in exports |
+
+### 11.2 Payload construction & redaction
+
+- **Default payload:**
+  - rule ID, evidence, the computed-style subset, the expected value, the selector, the source hint (dev only)
+  - for component issues, the cluster's recommended spec
+- **No page text by default.** A rule that needs text, such as a missing accessible name, includes at most 40 redacted characters.
+- **Redactor targets:**
+  - password, hidden and `autocomplete*="cc-"` field values
+  - `[data-sensitive]`
+  - bearer, JWT and API-key shapes (`sk-`, `AIza`, `ghp_`, `xox`)
+  - emails, phone numbers
+  - UUIDs and long hex strings **inside selectors**
+  - URL query strings and fragments
+- **Review gate:**
+  - `PayloadReviewModal` shows the exact bytes to be sent and lets the user edit them.
+  - Send/copy APIs only accept a `ReviewedPayload` branded type, and only the modal can create one. A unit test proves no other path exists.
+- Prompt budget is about 350 tokens per issue, with batching for clusters ("apply this spec to these 6 outliers").
+
+### 11.3 Fix verification
+
+1. Store a "before" record: dedupeKey, selectors, `structuralSignature`, source hint, evidence.
+2. After mutations settle (or on HMR), **re-locate** the element: try the source hint, then the selector, then a signature match in the same region. Hot reload often replaces nodes, so stored references can't be trusted.
+3. Re-run only the affected rule on the re-located elements:
+   - **Verified fixed:** the rule passes
+   - **Still failing:** the rule fails
+   - **Unverifiable:** the element can't be found (ask the user to point to it)
+
+---
+
+## 12. Scoring (fully specified)
+
+### 12.1 Deductions
+
+```
+penalty(issue) = base[severity] × confidenceMult[confidence] × (1 + log2(occurrenceCount))
+                 capped at ruleCap per ruleId
+
+base           = { critical: 25, warning: 8, info: 2 }
+confidenceMult = { definite: 1.0, likely: 0.6, heuristic: 0.3 }
+ruleCap        = 30
+needs-review   → 0 (never scored)
+```
+
+### 12.2 Category & overall score
+
+```
+categoryScore = clamp(100 − Σ penalties in category, 0, 100)
+              = null if the category had zero applicable checks on this page
+
+weights = { accessibility: .30, layout-responsive: .20, component-consistency: .20,
+            color-token: .10, typography: .10, spacing-radius: .05, ai-slop-heuristic: .05 }
+
+effectiveWeight = weight / Σ weights of non-null categories        // renormalized
+rawScore        = Σ categoryScore × effectiveWeight
+```
+
+- **Critical caps** apply after weighting. Defaults:
+  - accessibility: 70 (one issue) / 60 (two or more)
+  - layout: 80 / 72
+  - When both apply, the lower cap wins. Caps are configurable and can be turned off.
+- `score = min(rawScore, applicable cap)`, rounded.
+- **There is a single headline score.** The Health Report shows it together with the category bars. There's no separate "health score."
+- `scoreExplanation` lists, in order: each category's score and effective weight, the raw score, each cap and why it applied, and the final score.
+
+### 12.3 Calibration
+
+Weights and bases are tuned against the eval corpus (§13.3), so a site that expert reviewers consider "good" scores ≥ 85 and a "broken" one ≤ 60. Changing the calibration bumps `schemaVersion`, and baselines show a recalibration notice instead of a false regression.
+
+---
+
+## 13. Verification & Evaluation
+
+### 13.1 Unit tests (Vitest)
+- Every analyzer has table-driven tests, including scoring math, caps, renormalization, dedupe-key stability and spacing-base inference.
+
+### 13.2 E2E (Playwright, Chromium with `--load-extension`)
+
+**Seeded-defect fixtures:**
+- open and closed shadow DOM
+- same-origin and cross-origin iframes
+- sticky header hiding focus
+- overflow culprit inside a clipper vs not
+- CSS-in-JS tokens
+- `var()` vs literal colors
+- button variants
+- a modal focus trap (legitimate) vs a real trap
+
+**Flow tests:**
+- permission grant flow
+- debugger conflict (a second client attached)
+- detach-in-finally
+- review-gate enforcement
+
+### 13.3 Eval corpus (the precision gate)
+
+- 30 real sites saved as static snapshots (SingleFile) across stacks (marketing, dashboard, e-commerce, docs, AI-generated landing pages), plus 20 seeded fixtures.
+- Each finding is labeled TP/FP by two reviewers. `npm run eval` produces a precision table per confidence tier and per rule.
+- **Release gate:** §3 precision targets met. Any rule below target is muted by default and labeled "experimental."
+
+### 13.4 Performance
+- Stress fixtures: 5k and 10k nodes, a virtualized list scrolling at 60 fps, and a dashboard mutating 100 nodes/s.
+- Measured under 4× CPU throttle against the §3 budgets, using the Long Animation Frames API to attribute any long tasks to the extension.
+
+### 13.5 Privacy
+- Fixtures contain planted secrets of each redactor class. Tests assert that none survive into the default payload, exports or stored baselines.
+
+---
+
+## 14. Roadmap (each phase has exit criteria)
+
+### v0.1 — MVP: "Useful on first open" (target 8–10 weeks, solo)
+- Scaffold, typed messaging, PermissionGate with per-origin grant, dynamic content-script registration
+- Time-sliced scanner (open and closed shadow, same-origin frames), element registry, exclusions
+- axe-core integration and normalization, including the needs-review tab
+- Layout overflow culprits and clipped text
+- Discovery and the **Health Report**
+- **Button and input clustering** with worst-first ranking
+- Issue list with overlay highlight
+- Copy Prompt with the mandatory review gate
+- Eval corpus v1 (15 sites)
+
+**Exit:** the §3 perf budgets are met; precision targets are met on corpus v1; installs on Chrome and Edge with no warnings beyond the expected host prompt.
+
+### v0.2 — Tokens & consistency
+- Stylesheet index (tier 2 provenance) and cross-origin CSS fetch
+- Token import/adopt/export (CSS, Tailwind, W3C)
+- Typography and spacing analyzers
+- Card and badge clustering
+- Settings: rule toggles, thresholds, caps, debounce
+- Cross-origin frame grants
+- APCA advisory, if the license is cleared
+
+**Exit:** token findings are labeled with their provenance tier; corpus expanded to 30 sites, with precision targets still met.
+
+### v0.3 — CDP power features (opt-in `debugger`)
+- **Day-1 spike:** element ↔ CDP node mapping (§7.3) on Chrome and Edge
+- Session manager with conflict handling
+- Multi-viewport audit
+- Interaction-state and dark-mode audit (§8.7b)
+- Tier 1 matched-style provenance
+- Interactive keyboard check (Tab walk, focus ring, traps, obscured focus, listener inspection)
+- Guarded activation testing on dev origins only
+
+**Exit:** Chrome and Edge matrix passes; conflict and detach tests pass; no CDP session outlives its feature.
+
+### v0.4 — AI providers, source hints & verification
+- Ollama and LM Studio with CORS diagnostics, Chrome built-in AI, BYOK (OpenAI, Anthropic, Gemini, OpenRouter)
+- Source-hint plugin (code-inspector-plugin evaluation first, then the Vite plugin)
+- Fix verification with re-location
+
+**Exit:** a round trip from issue to prompt to code change to "Verified fixed" works on the Vite + React fixture app.
+
+### v0.5 — Baselines, regression & reporting
+- Named baselines (per URL pattern and viewport)
+- Regression diff keyed by `dedupeKey`: new, resolved, and changed confidence or severity; cluster drift; category deltas
+- Redacted exports as Markdown, JSON (`schemaVersion`), and self-contained HTML
+- **Stretch:** a Next.js integration, if not covered in v0.4
+
+**Exit:** exports pass the privacy fixtures; diffs remain stable across recalibration notices.
+
+### Release & distribution (parallel to v0.1)
+- Chrome Web Store and Edge Add-ons listings, `PRIVACY.md` (no data collected or transmitted by the developer), `PERMISSIONS.md` justifications, screenshots, and a short demo video.
+- Open-source license (MIT for this code; axe-core stays MPL-2.0 and is distributed unmodified).
+
+---
+
+## 15. Risk Register
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| False positives erode trust | High | High | Confidence tiers, precision gate, needs-review bucket, mute-by-default for weak rules |
+| Perf hit on heavy SPAs | Medium | High | Time slicing, worker analysis, back-pressure pause, dirty-subtree rescans |
+| CDP conflicts or infobar annoyance | Medium | Medium | Opt-in, short sessions, clear conflict messages, non-CDP fallbacks |
+| Store review friction (`<all_urls>` optional, `debugger`) | Medium | Medium | Per-origin runtime grants, written justifications, no remote code |
+| Local LLM CORS confusion | High | Low | In-panel probe and fix-it instructions |
+| Card/badge detection noise | Medium | Medium | Lower detection confidence, sibling-signature boost, user "not a card" feedback stored locally |
+| APCA license incompatibility | Low | Low | Advisory-only; removable without affecting scoring |
+| Framework plugin churn (Next.js/Turbopack) | High | Low | Stretch goal; reuse existing plugin; selector fallback always works |
+
+---
+
+## 16. Changes
+
+### Revision 3.2 (from Revision 3.1)
+1. Viewport-first scanning (§9.1a) and the budgets of §3 redefined: the 10k-node native (1.5 s) and axe (5 s) budgets apply to the first results of the viewport request; whole-page time is informational. Reason: measured in §3, the single-pass budgets cannot be met by tuning (collection has a 1.4 s floor at 4×, one axe run has a fixed cost per page).
+2. Oversized containers are left to the rest request of the accessibility stage (§9.1a), because their exclusion lists made them cost more than the whole first screen.
+
+### Revision 3.1 (from Revision 3)
+1. Discovery spacing tolerance is `min(1 px, base / 8)` and the type-scale fit also needs regular gaps (§8.1). Both found while unit-testing `discovery.ts`.
+2. Styled-link buttons (§8.5) also accept `display: block` when the box is ≤ 64 px tall, because items of a flex or grid container are blockified. Found by the e2e fixture.
+3. Cluster outlier issues are `likely` (native/ARIA) or `heuristic` (styled links), not `definite`: detecting a component is certain, calling a deviation a bug is a judgement (§8.5).
+4. The axe stage (§5.2, §8.3) is specified further: rules that need the whole document (landmarks, title, lang, heading order, duplicate ids) run once; element-level rules run per subtree chunk (600 elements, tuned in step 17) with a yield between chunks; containers too big for one chunk are checked on their own, without their children. `preload: false` keeps axe from fetching the page's stylesheets (no network, rule 1). Results leave the page as ids and numbers only: no HTML snippets and no failure messages.
+5. **Known gap:** same-origin iframe documents are scanned by their parent through `contentDocument`, and axe-core cannot run across that boundary, so they are not covered by axe. Coverage reports only the elements axe could inspect (`axeElements`). Cross-origin frames that were granted run axe themselves.
+6. The accessibility category's applicable checks are the distinct axe rules that passed or failed, plus the native contrast check when closed shadow roots contain text. Until the stage returns results the category is "not applicable" and the score is shown as provisional.
+7. Critical accessibility rules (§8.3): "primary interactive control with no accessible name" means a control with no name inside the `main` landmark or a form. Contrast is critical below 3:1 for normal text and below 2:1 for large text, as written.
+8. The build disables Vite's module preloading (`build.modulePreload: false`). Its dynamic-import helper otherwise injects `<link rel="modulepreload">` into the host page's head when the axe chunk loads, which breaks rule 2.
+
+### Revision 3 (from Revision 2)
+1. Raised `minimum_chrome_version` to 129 so `scheduler.yield()` is available, and kept a fallback.
+2. Closed shadow roots get a native fallback contrast check, and coverage reports what axe couldn't see instead of counting it as passing.
+3. axe-core is a separate, streamed, chunked stage with its own performance budget. The native scan budget excludes axe.
+4. Specified element ↔ CDP node mapping (isolated-world `RemoteObject` → `DOM.requestNode`, with a selector-based fallback), plus a day-1 spike.
+5. Limited cascade resolution in the stylesheet index on purpose: anything that can't be resolved becomes `unknown`.
+6. Defined `DiscoveredPatterns`.
+7. Added auditing of interaction states (`:hover`, `:focus-visible`, `:active`) and dark mode / forced colors via CDP.
+8. Changed the MVP estimate to 8–10 weeks for one person.
+
+### Revision 2 (from Revision 1)
+
+1. **`rawCssVarsUsed` removed.** Computed styles cannot reveal `var()` usage. It is replaced by `TokenProvenance` with four explicit tiers.
+2. **`activeTab` removed.** Replaced with per-origin optional host permissions and dynamic content-script registration.
+3. **Closed shadow DOM is now scanned** via `chrome.dom.openOrClosedShadowRoot`.
+4. **Cross-origin iframes are scannable** per granted origin through per-frame content scripts.
+5. **Accessibility is built on axe-core**, with large-text thresholds, robust background resolution and a needs-review outcome. APCA is advisory only.
+6. **Keyboard testing is safe.** Real Tab events through CDP, listener inspection instead of activation, and guarded, opt-in activation on dev origins only.
+7. **The host DOM is never mutated.** IDs live in a WeakMap registry.
+8. **Scoring math is fully specified,** including the confidence multiplier, renormalization for non-applicable categories, a single headline score, and calibration.
+9. **Card and badge detection is defined,** with detection confidence. Outliers are found by mode, and variants are separated by color clustering.
+10. **Performance budgets are realistic and measurable,** with progressive results and worker-based analysis.
+11. **The AI setup gotchas are documented:** Ollama origins, LM Studio CORS, the Anthropic browser-access header, and `127.0.0.1`.
+12. **An eval corpus and precision gates** are added as release criteria.
+13. **The scope is re-sequenced:** a tight MVP and an opt-in CDP phase, with Next.js as a stretch goal and reuse of existing source-locator plugins evaluated first.
+14. **Added:** positioning, distribution and store readiness, a risk register, and per-phase exit criteria.

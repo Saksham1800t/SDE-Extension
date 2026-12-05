@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Team directory (web components)</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #111827; background: #fff; }
+  main { padding: 32px 48px; }
+  .row { display: flex; gap: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Team directory</h1>
+  <div class="row">
+    <user-card id="card-open" data-mode="open"></user-card>
+    <user-card id="card-closed" data-mode="closed"></user-card>
+  </div>
+</main>
+<script>
+  class UserCard extends HTMLElement {
+    connectedCallback() {
+      const root = this.attachShadow({ mode: this.dataset.mode });
+      const closed = this.dataset.mode === 'closed';
+      root.innerHTML =
+        '<style>.c{width:260px;border:1px solid #d1d5db;border-radius:8px;padding:16px;font:16px/1.5 system-ui}h2{margin:0 0 4px;font-size:18px}p{margin:0}</style>' +
+        '<div class="c"><h2>' + (closed ? 'Sam Okafor' : 'Lee Martin') + '</h2>' +
+        '<p style="color:' + (closed ? '#aaaaaa' : '#374151') + '">' + (closed ? 'Staff engineer, platform' : 'Design lead, growth') + '</p></div>';
+    }
+  }
+  customElements.define('user-card', UserCard);
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { isContentToWorker, isPanelToWorker, isWorkerToContent, isWorkerToPanel } from '../../src/types/messages';
+
+describe('message guards', () => {
+  it('accepts valid panel messages', () => {
+    expect(isPanelToWorker({ kind: 'ping', tabId: 1 })).toBe(true);
+    expect(isPanelToWorker({ kind: 'scan/start', tabId: 1, requestId: 'a' })).toBe(true);
+  });
+  it('drops unknown or malformed messages', () => {
+    expect(isPanelToWorker({ kind: 'nope' })).toBe(false);
+    expect(isPanelToWorker({ kind: 'ping', tabId: 'x' })).toBe(false);
+    expect(isPanelToWorker(null)).toBe(false);
+    expect(isWorkerToPanel({ kind: 'pong' })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'pong', at: 1 })).toBe(true);
+    expect(isContentToWorker({ kind: 'scan/chunk', requestId: 'a', frameId: 0, elements: [], done: true })).toBe(true);
+    expect(isContentToWorker({ kind: 'scan/chunk', requestId: 'a' })).toBe(false);
+  });
+});
+
+describe('viewport-first phase fields', () => {
+  const base = { tabId: 1, requestId: 'r' };
+
+  it('scan/start and axe/start accept no phase, or a known phase with a session id', () => {
+    for (const kind of ['scan/start', 'axe/start']) {
+      expect(isPanelToWorker({ kind, ...base })).toBe(true);
+      expect(isPanelToWorker({ kind, ...base, phase: 'viewport', sessionId: 's' })).toBe(true);
+      expect(isPanelToWorker({ kind, ...base, phase: 'rest', sessionId: 's' })).toBe(true);
+    }
+  });
+
+  it('rejects an unknown phase, a non-string session id and an oversized one', () => {
+    for (const kind of ['scan/start', 'axe/start']) {
+      expect(isPanelToWorker({ kind, ...base, phase: 'all' })).toBe(false);
+      expect(isPanelToWorker({ kind, ...base, phase: 'later' })).toBe(false);
+      expect(isPanelToWorker({ kind, ...base, phase: 'rest', sessionId: 7 })).toBe(false);
+      expect(isPanelToWorker({ kind, ...base, phase: 'rest', sessionId: 'x'.repeat(101) })).toBe(false);
+    }
+  });
+
+  it('the content-side requests carry the same fields and are validated the same way', () => {
+    // These guards are what the content script trusts, so a page that forged a message could not select a phase out of the set.
+    expect(isWorkerToContent({ kind: 'scan/request', requestId: 'r', phase: 'viewport', sessionId: 's' })).toBe(true);
+    expect(isWorkerToContent({ kind: 'axe/request', requestId: 'r', phase: 'rest', sessionId: 's' })).toBe(true);
+    expect(isWorkerToContent({ kind: 'scan/request', requestId: 'r' })).toBe(true);
+    expect(isWorkerToContent({ kind: 'scan/request', requestId: 'r', phase: 'everything' })).toBe(false);
+    expect(isWorkerToContent({ kind: 'axe/request', requestId: 'r', sessionId: {} })).toBe(false);
+  });
+
+  it('frame meta accepts coversPage only as a boolean', () => {
+    const meta = { origin: 'o', url: 'u', context: 'main', viewport: { width: 1, height: 1 }, documentScroll: { scrollWidth: 1, clientWidth: 1 }, closedShadowRootsScanned: 0, excludedSubtrees: 0 };
+    const chunk = (m: unknown) => ({ kind: 'scan/chunk', requestId: 'r', frameId: 0, elements: [], done: true, meta: m });
+    expect(isWorkerToPanel(chunk({ ...meta, coversPage: true }))).toBe(true);
+    expect(isWorkerToPanel(chunk(meta))).toBe(true);
+    expect(isWorkerToPanel(chunk({ ...meta, coversPage: 'yes' }))).toBe(false);
+  });
+});

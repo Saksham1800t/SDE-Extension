@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>scan fixture</title>
+  <style>
+    body { margin: 0; font: 16px/1.4 sans-serif; }
+    .btn { padding: 8px 16px; border-radius: 6px; background: #2563eb; color: #fff; border: 0; }
+    .required::before { content: "Required"; color: red; }
+    .icon::before { content: "\e900"; font-family: icons; }
+    .hidden { display: none; }
+    .scroller { height: 60px; overflow-y: auto; }
+    .scroller > div { height: 200px; }
+  </style>
+</head>
+<body>
+  <main data-testid="root-main">
+    <h1>Fixture</h1>
+    <button class="btn">Save</button>
+    <button class="btn">Cancel</button>
+    <label class="required">Name</label>
+    <span class="icon"></span>
+    <div class="hidden" id="gone">invisible</div>
+    <div class="scroller"><div id="inner">tall</div></div>
+    <div id="open-host"></div>
+    <div id="closed-host"></div>
+    <iframe id="same" title="same-origin frame" src="/frame.html" width="300" height="120"></iframe>
+    <div id="a1b2c3d4e5f6a7b8">hash id</div>
+  </main>
+  <script>
+    const open = document.getElementById('open-host').attachShadow({ mode: 'open' });
+    open.innerHTML = '<p class="in-open">open shadow</p><button>open btn</button>';
+    const closed = document.getElementById('closed-host').attachShadow({ mode: 'closed' });
+    closed.innerHTML = '<p class="in-closed">closed shadow</p>';
+  </script>
+</body>
+</html>

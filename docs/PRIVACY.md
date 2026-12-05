@@ -1,0 +1,74 @@
+# Privacy Policy: SDE-Deslop
+
+_Version 0.1.0. Applies to the extension as built from this repository._
+
+## Summary
+
+- The extension runs entirely in your browser. There is **no server, no account, no analytics and no telemetry**.
+- It makes **no network requests** of its own. v0.1 has no AI provider integration and no update ping beyond the browser's own extension updates.
+- Page data is processed in memory and discarded when you close DevTools or reload. It is not stored.
+- The only way data leaves your machine is the **Copy Prompt** button, which copies text to your clipboard after you have read and optionally
+  edited it. What you paste it into afterward (an AI tool, a ticket) is outside the extension.
+
+## What the extension reads
+
+**Before you grant anything**, while the panel is open, it asks DevTools for the site's origin (scheme, host and port) by evaluating the fixed
+text `location.origin` in the inspected page with DevTools' own `inspectedWindow.eval`. That is how the permission prompt knows which site to
+name. The result stays in the panel; nothing else is read from a page that has not been enabled.
+
+Only on sites where you pressed **Enable scanning**, and only while DevTools is open on that tab:
+
+- the structure of the page: tag names, roles, class and id names (to build selectors), element sizes and positions;
+- a fixed subset of **computed styles** (colours, spacing, typography, borders, shadows, overflow and similar);
+- accessibility results from axe-core (rule ids, element references, short evidence such as a contrast ratio);
+- the page's URL with the query string, fragment and any credentials removed;
+- a short accessible name for some elements (at most 40 characters, after redaction), only for rules such as "button has no accessible name".
+
+It does **not** read cookies, localStorage, form field values, network traffic, browsing history or other tabs.
+Form field values are never read. For password, hidden, one-time-code and credit-card fields, and anything inside `[data-sensitive]`, even the accessible name is withheld.
+
+## What the extension stores
+
+| Data | Where | Lifetime |
+|---|---|---|
+| Per-origin permission grants and the registered content-script entry | Chrome's own permission and scripting stores | Until you revoke the grant |
+| Exclusion list (`uilint.exclusions`), if present | `chrome.storage.local` (never `sync`) | Until you remove the extension; v0.1 only reads it |
+| Scan results, the health report, issue lists | Panel memory | Until the panel closes or you rescan |
+
+No scan results, selectors, page text or screenshots are written to disk by the extension.
+
+## Redaction and the review step
+
+Anything that could leave the browser goes through the same two steps:
+
+1. **Best-effort redaction.** Selectors, titles and short names are masked for: JWTs, bearer tokens, API keys (`sk-`, `AIza`, `ghp_`, `xox…`,
+   `AKIA…`), emails, phone numbers, card numbers (Luhn-checked), UUIDs and long hex strings, and URL query strings and fragments.
+2. **Mandatory review.** The review dialog shows the exact text that will be copied, lets you edit it, and warns if a secret-shaped value is still present.
+   Only that dialog can authorise the copy; the code enforces this with a branded type, a lint rule and a source-scan test.
+
+Redaction is pattern-based and **is not a guarantee**: it cannot recognise every kind of personal or confidential text. Read the preview
+before you copy it, especially on pages that show private data.
+
+## Third parties
+
+None. The extension bundles axe-core and a colour library (culori) and runs them locally. It loads no remote code, fonts or scripts, and it
+contains no advertising or tracking components.
+
+## Children
+
+The extension is a developer tool and is not directed at children.
+
+## Your controls
+
+- **Revoke** a site: `chrome://extensions` → this extension → Details → Site access, or remove the permission in the panel's gate.
+- **Clear** everything the extension stored: remove the extension.
+- **Inspect** it: the source is in this repository, and the review dialog shows every byte before it is copied.
+
+## Changes
+
+If a future version adds a feature that sends data anywhere (for example an AI provider you configure), it will be off by default, will ask
+for its own permission when you enable it, will send only reviewed payloads, and this policy will be updated and dated before it ships.
+
+## Contact
+
+Questions and reports: open an issue in the project's repository. _(Replace this line with the public repository URL or a support email before submitting to a store.)_

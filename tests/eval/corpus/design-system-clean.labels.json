@@ -1,0 +1,11 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "design-system-clean",
+  "stack": "design system",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": []
+}

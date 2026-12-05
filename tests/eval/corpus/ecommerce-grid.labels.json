@@ -1,0 +1,27 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "ecommerce-grid",
+  "stack": "e-commerce",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "layout/clipped-text",
+      "contains": "#long-title",
+      "note": "product title cut off with no ellipsis"
+    },
+    {
+      "ruleId": "component/outlier-padding",
+      "contains": "#odd-add",
+      "note": "one Add button has wider padding"
+    },
+    {
+      "ruleId": "axe/image-alt",
+      "contains": "#no-alt-img",
+      "note": "product image has no alt"
+    }
+  ]
+}

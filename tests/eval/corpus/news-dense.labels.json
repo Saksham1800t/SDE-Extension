@@ -1,0 +1,22 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "news-dense",
+  "stack": "news",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "axe/color-contrast",
+      "contains": ".ts",
+      "note": "timestamps are #8a8a8a on white (3.45:1)"
+    },
+    {
+      "ruleId": "axe/target-size",
+      "contains": ".share",
+      "note": "16px share buttons 2px apart"
+    }
+  ]
+}
