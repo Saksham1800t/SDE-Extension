@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../../src/analyzers';
-import { analyzeTokens, TOKEN_RULES } from '../../src/analyzers/tokens';
+import { analyzeTokens, TOKEN_RULES, type PageTokens } from '../../src/analyzers/tokens';
 import { resolveConfig, DEFAULT_SETTINGS, withTokens } from '../../src/analyzers/settings';
 import { DEFAULT_RULE_CONFIG } from '../../src/types/config';
 import type { RuleConfig } from '../../src/types/config';
@@ -118,5 +118,48 @@ describe('through analyze() and settings', () => {
   it('can be muted like any rule', () => {
     const muted = { ...resolveConfig(withTokens(DEFAULT_SETTINGS, TOKENS)), mutedRules: [TOKEN_RULES.color] };
     expect(analyze([frame(page())], false, { config: muted }).report.issues.map((i) => i.ruleId)).not.toContain(TOKEN_RULES.color);
+  });
+});
+
+describe('hardcoded colors (stylesheet index, tier 2)', () => {
+  const lit = (hex: string, prop: 'color' | 'background-color' | 'border-color' = 'color') => ({ ...el({ textLength: 5 }), literalColors: { [prop]: hex } });
+  const page: PageTokens = { indexed: true, colorVars: { '--brand': '#2563eb' } };
+  const run2 = (els: ReturnType<typeof lit>[], tokens: TokenSet | null = null, p = page) => analyzeTokens(els, cfg(tokens), p);
+
+  it('reports a literal that equals a token of the page, with the tier', () => {
+    const r = run2([lit('#2563eb'), lit('#2563eb', 'background-color'), lit('#111111')]);
+    const issues = r.issues.filter((i) => i.ruleId === TOKEN_RULES.hardcoded);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ category: 'color-token', severity: 'warning', confidence: 'likely', occurrenceCount: 2, currentValue: '#2563eb', expectedValue: 'var(--brand)' });
+    expect(issues[0]!.title).toBe('#2563eb is hardcoded where --brand exists');
+    expect(issues[0]!.evidence.provenance).toContain('stylesheet-index');
+    expect(issues[0]!.evidence.usedFor).toBe('background, text color');
+    expect(r.applicableChecks['color-token']).toBe(1);
+  });
+  it('also reports against the person\u2019s own tokens, which come first', () => {
+    const r = run2([lit('#2563eb')], { colors: { primary: '#2563eb' }, spacing: {}, radii: {}, fontSizes: {} });
+    const issue = r.issues.find((i) => i.ruleId === TOKEN_RULES.hardcoded)!;
+    expect(issue.title).toBe('#2563eb is hardcoded where the primary token exists');
+    expect(issue.expectedValue).toBe('the primary token');
+    expect(issue.evidence.tokenFrom).toBe('your token set');
+    expect(r.applicableChecks['color-token']).toBe(2); // off-token check and hardcoded check
+  });
+  it('never makes the claim without stylesheet evidence', () => {
+    const noIndex = analyzeTokens([{ ...el({ textLength: 5, styles: { color: 'rgb(37, 99, 235)' } }) }], cfg({ colors: { primary: '#2563eb' }, spacing: {}, radii: {}, fontSizes: {} }));
+    expect(noIndex.issues.filter((i) => i.ruleId === TOKEN_RULES.hardcoded)).toEqual([]);
+  });
+  it('has nothing to compare with when the page defines no color variables and there are no tokens', () => {
+    const r = run2([lit('#2563eb')], null, { indexed: true, colorVars: {} });
+    expect(r.issues).toEqual([]);
+    expect(r.applicableChecks).toEqual({});
+  });
+  it('is not applicable when the index did not run', () => {
+    expect(analyzeTokens([], cfg(null), { indexed: false, colorVars: { '--brand': '#2563eb' } }).applicableChecks).toEqual({});
+  });
+  it('skips hidden elements and caps the list', () => {
+    expect(run2([{ ...lit('#2563eb'), visible: false }]).issues).toEqual([]);
+    const vars = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`--c${i}`, `#${(i + 16).toString(16).padStart(2, '0')}2563`]));
+    const els = Object.values(vars).map((hex) => lit(hex));
+    expect(run2(els, null, { indexed: true, colorVars: vars }).issues.length).toBeLessThanOrEqual(6);
   });
 });

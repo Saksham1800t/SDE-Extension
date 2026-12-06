@@ -13,7 +13,7 @@ import { closedRootContrast, unreachableByAxe } from './contrast';
 import { discoverPatterns } from './discovery';
 import { analyzeLayout, layoutApplicableChecks } from './layout';
 import { analyzeSpacing } from './spacing';
-import { analyzeTokens } from './tokens';
+import { analyzeTokens, type PageTokens } from './tokens';
 import { analyzeTypography } from './typography';
 import { collectPromptElements } from './prompt-elements';
 import { computeScore } from './scoring';
@@ -49,6 +49,15 @@ export interface AnalyzeOptions {
   now?: () => number;
 }
 
+/** What the stylesheet index found across frames; the top frame's custom properties win when a name is defined twice. */
+function pageTokensOf(frames: readonly FrameSnapshot[]): PageTokens {
+  const withIndex = frames.filter((f) => f.stylesheets);
+  const ordered = [...withIndex].sort((a, b) => a.frameId - b.frameId);
+  const colorVars: Record<string, string> = {};
+  for (const f of ordered.reverse()) Object.assign(colorVars, f.stylesheets!.colorVars);
+  return { indexed: withIndex.length > 0, colorVars };
+}
+
 export function analyze(frames: readonly FrameSnapshot[], partial: boolean, opts: AnalyzeOptions = {}): HealthResult {
   const config = opts.config ?? DEFAULT_RULE_CONFIG;
   const now = opts.now ?? (() => Date.now());
@@ -65,7 +74,8 @@ export function analyze(frames: readonly FrameSnapshot[], partial: boolean, opts
   const fallback = closedRootContrast(frames, config);
   const typography = analyzeTypography(elements, discovered, config);
   const spacing = analyzeSpacing(elements, discovered, config);
-  const tokens = analyzeTokens(elements, config);
+  const pageTokens = pageTokensOf(frames);
+  const tokens = analyzeTokens(elements, config, pageTokens);
   const found = [...analyzeLayout(frames, config), ...components.issues, ...typography.issues, ...spacing.issues, ...tokens.issues, ...a11y.issues, ...fallback.issues].filter((i) => !muted.has(i.ruleId));
   const scored = computeScore(
     {
@@ -108,7 +118,7 @@ export function analyze(frames: readonly FrameSnapshot[], partial: boolean, opts
       closedShadowRootsScanned: stats.closedShadowRootsScanned,
       excludedSubtrees: stats.excludedSubtrees,
       a11yCoverage: { axeElements: a11y.axeElements, nativeFallbackElements: fallback.checkedElements },
-      provenanceSource: config.tokenSet ? 'value-match' : 'unknown',
+      provenanceSource: pageTokens.indexed ? 'stylesheet-index' : config.tokenSet ? 'value-match' : 'unknown',
       cdpFeatures: [],
     },
     timing: { collectMs, axeMs: axeStage.axeMs, analyzeMs, totalMs: collectMs + axeStage.axeMs + analyzeMs },

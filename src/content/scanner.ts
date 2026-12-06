@@ -1,12 +1,13 @@
 // Time-sliced collector: the only code that reads the DOM (PLAN §5.2, §9.1). Never writes to it.
 import { TimeSlicer } from '../utils/yield';
 import { isDevHostname } from '../utils/dev-origin';
-import type { ComputedStyleSubset, ContextKind, ElementSnapshot, FrameMeta, PseudoSnapshot, Rect } from '../types/snapshot';
+import type { ComputedStyleSubset, ContextKind, ElementSnapshot, FrameMeta, PseudoSnapshot, Rect, StylesheetMeta } from '../types/snapshot';
 import { registry as defaultRegistry, type ElementRegistry } from './element-registry';
 import { classifyPseudoContent, guessRole, intersectsViewport, structuralSignature } from './scan-utils';
 import { SelectorBuilder } from './selector';
 import { redactSelector, redactUrl } from './redactor';
 import { accessibleNameOf } from './accessible-name';
+import { buildStyleIndex, type StyleIndex } from './stylesheet-index';
 
 export interface ScanOptions {
   budgetMs: number;
@@ -26,6 +27,8 @@ export interface ScanOptions {
   viewportMarginPx?: number;
   /** A viewport request on a page with at most this many elements does the whole page. */
   viewportFirstMinElements?: number;
+  /** Read the page's stylesheets to find colors that are plain literals (PLAN §8.2, tier 2). */
+  stylesheetIndex?: boolean;
 }
 
 /** frameId is assigned by the service worker from sender.frameId; -1 = unassigned. */
@@ -136,10 +139,12 @@ export interface ScanSession {
   collected: WeakSet<Element>;
   /** The viewport pass covered every element (a small page), so the rest pass has nothing to do. */
   coversPage: boolean;
+  /** One stylesheet index per document or shadow root, shared by the two passes. */
+  styleIndexes: WeakMap<Document | ShadowRoot, StyleIndex>;
 }
 
 export function newScanSession(id = ''): ScanSession {
-  return { id, collected: new WeakSet(), coversPage: false };
+  return { id, collected: new WeakSet(), coversPage: false, styleIndexes: new WeakMap() };
 }
 
 interface Ctx {
@@ -147,6 +152,7 @@ interface Ctx {
   context: ContextKind;
   hostId: string | null;
   documentId: string | null;
+  index: StyleIndex | null;
 }
 
 export async function scanDocument(doc: Document, opts: ScanOptions): Promise<FrameMeta> {
@@ -174,6 +180,8 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
   let visited = 0;
   let closedShadowRootsScanned = 0;
   let excludedSubtrees = 0;
+  const sheetStats: StylesheetMeta = { rules: 0, unreadableSheets: 0, colorVars: {} };
+  let usedIndex = false;
 
   const flush = async () => {
     if (buffer.length === 0) return;
@@ -231,6 +239,10 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
       textLength: ownTextLength(el),
       ...(role === 'button' && tag !== 'input' ? { hasText: (el.textContent ?? '').trim().length > 0 } : {}),
     };
+    if (visible && ctx.index) {
+      const literalColors = ctx.index.literalColors(el, snap.styles);
+      if (Object.keys(literalColors).length > 0) snap.literalColors = literalColors;
+    }
     const accessibleName = accessibleNameOf(el, role);
     if (accessibleName) snap.accessibleName = accessibleName;
     if (isDev) {
@@ -280,7 +292,19 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
     const win = ownerDoc?.defaultView;
     if (!ownerDoc) continue;
     if (!win) continue;
-    const ctx: Ctx = { win, context, hostId, documentId };
+    let index: StyleIndex | null = null;
+    if (opts.stylesheetIndex) {
+      index = session.styleIndexes.get(root) ?? null;
+      if (!index) {
+        index = buildStyleIndex(root, win);
+        session.styleIndexes.set(root, index);
+      }
+      usedIndex = true;
+      sheetStats.rules += index.stats.rules;
+      sheetStats.unreadableSheets += index.stats.unreadableSheets;
+      Object.assign(sheetStats.colorVars, index.stats.colorVars);
+    }
+    const ctx: Ctx = { win, context, hostId, documentId, index };
     const walker = ownerDoc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
     const isExcluded = opts.prepareExcluded ? opts.prepareExcluded(root) : opts.isExcluded;
     const viewport = { width: win.innerWidth, height: win.innerHeight };
@@ -336,5 +360,6 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
     closedShadowRootsScanned,
     excludedSubtrees,
     ...(requested === 'viewport' ? { coversPage: session.coversPage } : {}),
+    ...(usedIndex ? { stylesheets: sheetStats } : {}),
   };
 }

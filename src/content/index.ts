@@ -79,6 +79,7 @@ async function runScan(requestId: string, info: PhaseInfo): Promise<void> {
       ...(session ? { session } : {}),
       viewportMarginPx: DEFAULT_RULE_CONFIG.viewportMarginPx,
       viewportFirstMinElements: DEFAULT_RULE_CONFIG.viewportFirstMinElements,
+      stylesheetIndex: true,
       signal: ctrl.signal,
       onChunk: (elements) => void send({ kind: 'scan/chunk', requestId, frameId: UNASSIGNED_FRAME, elements, done: false }),
     });

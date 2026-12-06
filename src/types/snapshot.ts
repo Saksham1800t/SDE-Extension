@@ -58,6 +58,9 @@ export interface ScrollMetrics {
   clientHeight: number;
 }
 
+/** The colors whose provenance the stylesheet index can tell (PLAN §8.2, tier 2). */
+export type ProvenanceProp = 'color' | 'background-color' | 'border-color';
+
 export interface ElementSnapshot {
   id: string; // From element-registry (WeakMap); never written to DOM
   /** Parent in the composed tree: the host for a shadow-root child, the <iframe> for a frame document root. */
@@ -89,6 +92,11 @@ export interface ElementSnapshot {
   textLength: number; // Length only; text itself is not collected
   /** Buttons only: whether the element or anything inside it holds text (visually hidden text counts). Lets icon-only buttons be told apart from labelled ones. */
   hasText?: boolean;
+  /**
+   * Stylesheet index (tier 2): colors this element gets from a plain literal in a stylesheet, as hex. Only colors that were
+   * resolved for certain are listed: a color from var(), inherited, set inline, or that could not be resolved is absent.
+   */
+  literalColors?: Partial<Record<ProvenanceProp, string>>;
 }
 
 /** Per-frame facts that are known once a scan of the frame finishes. */
@@ -103,6 +111,17 @@ export interface FrameMeta {
   excludedSubtrees: number;
   /** Set by a viewport pass: true when the page was small enough that the pass covered every element (no "rest" pass is needed). */
   coversPage?: boolean;
+  /** Present when the stylesheet index ran for this frame. */
+  stylesheets?: StylesheetMeta;
+}
+
+export interface StylesheetMeta {
+  /** Style rules indexed, across the document and its shadow roots. */
+  rules: number;
+  /** Sheets that could not be read (cross-origin without CORS): rules in them are unknown. */
+  unreadableSheets: number;
+  /** Color custom properties the page defines (name -> hex), the page's own tokens. */
+  colorVars: Record<string, string>;
 }
 
 export interface FrameSnapshot extends FrameMeta {

@@ -757,7 +757,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 **Exit:** the §3 perf budgets are met; precision targets are met on corpus v1; installs on Chrome and Edge with no warnings beyond the expected host prompt.
 
 ### v0.2 — Tokens & consistency
-- Stylesheet index (tier 2 provenance) and cross-origin CSS fetch
+- Stylesheet index (tier 2 provenance) (built, Revision 3.8); cross-origin CSS fetch still to do
 - Token import/adopt/export (CSS, Tailwind, W3C) (built, Revision 3.7; the stylesheet index, tier 2, is still to do)
 - Typography and spacing analyzers
 - Card and badge clustering (built, Revision 3.6)
@@ -815,6 +815,17 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.8 (from Revision 3.7)
+1. **Stylesheet index, tier 2 (§8.2), for colors.** The content script reads the page's own CSSOM (stylesheets and `adoptedStyleSheets`, per document and per shadow root, open or closed) and records which colors an element gets from a plain literal in a rule. Scope is deliberately narrow: `color`, `background-color` and `border-color` only; lengths are not indexed yet. Specifics:
+   - Cascade, as §8.2 specifies: `!important`, then `@layer` order (unlayered wins for normal declarations, loses for important), then specificity, then source order. `@media` and `@supports` are evaluated. A rule inside `@container` or `@scope`, an inline `style` attribute, or a nested style rule that declares the property makes that property undecided (nested rules make it undecided for the whole page, since their selectors cannot be placed).
+   - A winner counts only when its literal equals the element's computed color; otherwise it is dropped. Colors from `var()`, inherited colors, `currentColor`, gradients, translucent colors and anything unreadable are never reported.
+   - Cross-origin stylesheets that the page does not expose through CORS cannot be read; they are counted (`stylesheets.unreadableSheets`) and their rules are unknown. The computed-value check is what keeps a literal from being claimed when such a sheet overrides it. Fetching them in the service worker for granted origins (the "cross-origin CSS fetch" item) is not built.
+   - Pages with more than 40,000 style rules are not indexed.
+   - The page's own color custom properties (`:root`, `html`, `body`, `:host`) are collected as the page's tokens, so the check works without an imported token set.
+   - New rule `token/hardcoded-color` (warning, likely, provenance `stylesheet-index`): a color set as a literal where a token (the person's, first, or the page's own custom property) has exactly that value. This is the only rule that makes the "hardcoded where a token exists" claim; the value-match rules still say "not in your token set". The `color-token` category is therefore scored when the index ran and the page defines color variables or tokens were imported. `coverage.provenanceSource` is `stylesheet-index` when it ran.
+   - Cost: collecting 10,000 nodes single-pass at 4× CPU throttle went from about 1.7–2.0 s to about 2.0–2.4 s (noise on this machine is up to 2×). The viewport-first budgets are unchanged and still pass. The stress suite's pages have few rules, so a page with a very large stylesheet is not measured.
+   - The eval corpus produced no `token/hardcoded-color` finding, so the rule has no corpus precision figure; it has seeded fixtures instead (`tokens-hardcoded.html`, `tokens-nested.html`).
 
 ### Revision 3.7 (from Revision 3.6)
 1. **Design tokens, tier 3 only (§8.1, §8.2).** Settings has a Design tokens section: paste or load CSS variables (including Tailwind v4 `@theme`), a Tailwind theme, or W3C design tokens JSON, or press "Start from this page" to turn the discovered palette, spacing scale, radii and font sizes into an editable CSS draft. Nothing is saved until the person presses Save. Tokens are kept in `chrome.storage.local` with the other settings, never leave the browser, and survive "Reset to defaults" (they are the person's own data, not a setting). Specifics:

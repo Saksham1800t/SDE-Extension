@@ -20,6 +20,7 @@ Only on sites where you pressed **Enable scanning**, and only while the panel is
 
 - the structure of the page: tag names, roles, class and id names (to build selectors), element sizes and positions;
 - a fixed subset of **computed styles** (colours, spacing, typography, borders, shadows, overflow and similar);
+- from the page's own **stylesheets** (read through the browser's CSS object model, never fetched again): whether an element's colour is a plain value in a rule, and the colour custom properties (`--name: #hex`) the page defines. Only these colour values are kept, not the stylesheet text;
 - accessibility results from axe-core (rule ids, element references, short evidence such as a contrast ratio);
 - the page's URL with the query string, fragment and any credentials removed;
 - a short accessible name for some elements (at most 40 characters, after redaction), only for rules such as "button has no accessible name".

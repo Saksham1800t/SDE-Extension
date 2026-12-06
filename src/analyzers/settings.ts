@@ -56,6 +56,7 @@ export const RULE_CATALOG: readonly RuleInfo[] = [
   { id: 'spacing/off-grid-value', label: "Spacing is off the page's grid", group: 'Spacing and radius' },
   { id: 'radius/off-scale', label: 'A corner radius is rarely used', group: 'Spacing and radius' },
   { id: 'token/off-token-color', label: 'A color is not in your tokens', group: 'Design tokens' },
+  { id: 'token/hardcoded-color', label: 'A color is hardcoded where a token has that value', group: 'Design tokens' },
   { id: 'token/off-token-spacing', label: 'A spacing value is not in your tokens', group: 'Design tokens' },
   { id: 'token/off-token-radius', label: 'A corner radius is not in your tokens', group: 'Design tokens' },
   { id: 'token/off-token-font-size', label: 'A font size is not in your tokens', group: 'Design tokens' },

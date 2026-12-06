@@ -36,7 +36,11 @@ test('design tokens: adopt from the page, import your own, compare, export, remo
   const issues = await readIssues(panel);
   const offToken = issues.filter((i) => i.ruleId.startsWith('token/'));
   expect(offToken.some((i) => i.ruleId === 'token/off-token-color')).toBe(true);
-  expect(offToken.every((i) => i.severity === 'info' && i.confidence === 'likely')).toBe(true);
+  expect(offToken.filter((i) => i.ruleId.startsWith('token/off-token')).every((i) => i.severity === 'info' && i.confidence === 'likely')).toBe(true);
+  // The page sets #111827 as a plain value and the imported tokens have exactly that value: the stylesheet index makes that claim.
+  const hardcoded = offToken.find((i) => i.ruleId === 'token/hardcoded-color')!;
+  expect(hardcoded).toMatchObject({ severity: 'warning', confidence: 'likely' });
+  expect(hardcoded.text).toContain('#111827 is hardcoded where the color-ink token exists');
   expect(offToken.find((i) => i.ruleId === 'token/off-token-color')!.text).toContain('not in your color tokens');
   await openTab(panel, /^health/i);
   await expect(category(panel, 'color-token')).not.toHaveAttribute('data-category-score', '100');

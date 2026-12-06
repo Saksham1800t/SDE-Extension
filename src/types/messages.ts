@@ -73,8 +73,17 @@ function isFrameMeta(v: unknown): v is FrameMeta {
     isRecord(v.documentScroll) && isNum(v.documentScroll.scrollWidth) && isNum(v.documentScroll.clientWidth) &&
     isNum(v.closedShadowRootsScanned) &&
     isNum(v.excludedSubtrees) &&
-    (v.coversPage === undefined || isBool(v.coversPage))
+    (v.coversPage === undefined || isBool(v.coversPage)) &&
+    (v.stylesheets === undefined || isStylesheetMeta(v.stylesheets))
   );
+}
+
+const MAX_COLOR_VARS = 500;
+
+function isStylesheetMeta(v: unknown): boolean {
+  if (!isRecord(v) || !isNum(v.rules) || !isNum(v.unreadableSheets) || !isRecord(v.colorVars)) return false;
+  const entries = Object.entries(v.colorVars);
+  return entries.length <= MAX_COLOR_VARS && entries.every(([k, c]) => k.length < 200 && isStr(c) && /^#[0-9a-f]{6}$/.test(c));
 }
 
 function isChunk(v: Record<string, unknown>): boolean {

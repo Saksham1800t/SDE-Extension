@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>hardcoded colors and the page's own tokens</title>
+<style>
+  :root { --brand: #2563eb; --ink: #111827; --line: #d1d5db; }
+  body { margin: 0; padding: 16px; font: 14px/1.4 sans-serif; color: var(--ink); background: #ffffff; }
+  p { margin: 4px 0; padding: 4px 8px; }
+
+  /* hardcoded where a token has that value: reported */
+  .lit-text { color: #2563eb; }
+  .lit-bg { background: #2563eb; color: #ffffff; }
+  .lit-border { border: 1px solid #d1d5db; }
+  #lit-id.lit-text-2 { color: rgb(37, 99, 235); }
+
+  /* uses the variable, or the variable wins the cascade: not reported */
+  .var-text { color: var(--brand); }
+  .later-var { color: #2563eb; }
+  .later-var { color: var(--brand); }
+  p.specific { color: var(--brand); }
+  .loses { color: #2563eb; }
+  @layer base { .layered { color: #2563eb; } }
+  @layer over { .layered { color: var(--brand); } }
+  @media (max-width: 100px) { .tiny-only { color: #2563eb; } }
+  @media (min-width: 100px) { .wide-only { color: var(--brand); } }
+  .important { color: var(--brand) !important; }
+  .important-lit { color: #2563eb; }
+
+  /* cannot be decided for certain: not reported */
+  @container (min-width: 1px) { .boxed { color: #2563eb; } }
+</style></head>
+<body>
+  <h1>Hardcoded colors</h1>
+  <p class="lit-text" id="lit-text">literal text</p>
+  <p class="lit-bg" id="lit-bg">literal background</p>
+  <p class="lit-border" id="lit-border">literal border</p>
+  <p class="lit-text-2" id="lit-id">literal id rule</p>
+
+  <p class="var-text" id="var-text">uses var</p>
+  <p class="later-var" id="later-var">later var wins</p>
+  <p class="loses specific" id="loses">more specific var wins</p>
+  <p class="layered" id="layered">later layer wins</p>
+  <p class="tiny-only" id="tiny-only">media does not apply</p>
+  <p class="wide-only" id="wide-only">media var</p>
+  <p class="important important-lit" id="important">important var wins</p>
+  <p id="inline" style="color: #2563eb">inline style</p>
+  <div class="boxed"><p id="boxed" class="boxed">container rule</p></div>
+</body></html>
