@@ -34,3 +34,16 @@ test('component clusters: worst first, outliers with property diffs, variants ke
   await expect(panel.locator('[data-cluster-id^="button:button:md:#e5e7eb"]')).toHaveCount(1);
   await expect(panel.locator('[data-cluster-id^="input"]')).toHaveCount(1); // the checkbox is not clustered
 });
+
+test('screen-reader-only text is not clipped text, icon buttons form their own group, and one variant is one issue', async ({ context, extensionId, serviceWorker, siteOrigin }) => {
+  const { tabId } = await openSite(context, serviceWorker, `${siteOrigin}/hidden-text-and-icons.html`, { width: 900, height: 700 });
+  const panel = await openPanel(context, extensionId, tabId, siteOrigin);
+  const issues = await scanViaUi(panel);
+
+  expect(issues.filter((i) => i.ruleId === 'layout/clipped-text')).toEqual([]);
+
+  // The 2 pill buttons differ from the 9 plain ones in radius, weight and padding: a single issue. The icon buttons are not part of that group.
+  const component = issues.filter((i) => i.ruleId.startsWith('component/'));
+  expect(component.map((i) => i.ruleId)).toEqual(['component/outlier-multiple']);
+  expect(component[0]!.text).toContain('2 of 11 similar buttons');
+});

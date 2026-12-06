@@ -87,6 +87,8 @@ export interface ElementSnapshot {
   scroll?: ScrollMetrics;
   childCount: number;
   textLength: number; // Length only; text itself is not collected
+  /** Buttons only: whether the element or anything inside it holds text (visually hidden text counts). Lets icon-only buttons be told apart from labelled ones. */
+  hasText?: boolean;
 }
 
 /** Per-frame facts that are known once a scan of the frame finishes. */

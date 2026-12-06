@@ -188,10 +188,14 @@ function horizontalOverflow(frame: FrameSnapshot, own: readonly ElementSnapshot[
 
 // ---------- clipped text ----------
 
+/** A box this small cannot show text to anyone; it is the standard way to keep a label for screen readers only. */
+const VISUALLY_HIDDEN_PX = 1;
+
 function clippedText(own: readonly ElementSnapshot[], cfg: RuleConfig): AuditIssue[] {
   const clipped = own.filter((e) => {
     const sc = e.scroll;
     if (!sc || !e.visible || e.textLength === 0 || FORM_CONTROLS.has(e.tagName)) return false;
+    if (e.rectDoc.width <= VISUALLY_HIDDEN_PX || e.rectDoc.height <= VISUALLY_HIDDEN_PX) return false; // the "screen reader only" pattern: a 1px box that clips its text on purpose
     if (e.styles.overflowX !== 'hidden' && e.styles.overflowX !== 'clip') return false;
     if (e.styles.textOverflow === 'ellipsis' || e.styles.webkitLineClamp !== 'none') return false; // truncation is signposted
     return sc.scrollWidth > sc.clientWidth + cfg.overflowTolerancePx;

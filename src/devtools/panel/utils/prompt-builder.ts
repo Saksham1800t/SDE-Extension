@@ -95,7 +95,7 @@ function issueBlock(n: number, issue: AuditIssue, input: PromptInput, cfg: RuleC
 
 /** All the outliers of one group are one item: "apply this spec to these N elements" (PLAN §11.2). */
 function clusterBlock(n: number, cluster: ComponentCluster, issues: readonly AuditIssue[], input: PromptInput, cfg: RuleConfig): string {
-  const props = [...new Set(issues.map((i) => i.evidence.property).filter((p): p is string => !!p))];
+  const props = [...new Set(issues.flatMap((i) => (i.evidence.property ?? '').split(',')).filter(Boolean))];
   const outliers = cluster.outliers.filter((o) => props.some((p) => o.diffs[p]));
   const spec = props
     .map((p) => cluster.recommendedSpec[p])
@@ -105,7 +105,7 @@ function clusterBlock(n: number, cluster: ComponentCluster, issues: readonly Aud
   const shown = outliers.slice(0, cfg.promptClusterOutliers);
   const lines = [
     `### ${n}. ${outliers.length} outlying ${cluster.componentType}${outliers.length === 1 ? ' does not match its group' : 's do not match their group'}`,
-    `- Group: ${cluster.totalInstances} ${cluster.componentType}s, ${cluster.sizeBucket} size, same background variant`,
+    `- Group: ${cluster.totalInstances} ${cluster.componentType}s, ${cluster.sizeBucket} size, same background variant${cluster.clusterId.endsWith(':icon') ? ', icon-only' : ''}`,
     `- Spec to apply (the most common values): ${spec}`,
     `- Outliers (${outliers.length}):`,
   ];

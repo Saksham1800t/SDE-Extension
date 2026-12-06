@@ -15,6 +15,7 @@ export interface ElOpts {
   width?: number;
   height?: number;
   textLength?: number;
+  hasText?: boolean;
   visible?: boolean;
   tag?: string;
   role?: string | null;
@@ -39,7 +40,7 @@ export function el(o: ElOpts = {}): ElementSnapshot {
     id, parentId: o.parentId ?? null, documentId: o.documentId ?? null, frameId: 0, context: o.context ?? 'main', selector: o.selector ?? `#${id}`, structuralSignature: o.signature ?? 'sig', tagName: o.tag ?? 'div', role: o.role ?? null, ...(o.inputType ? { inputType: o.inputType } : {}),
     rectDoc: { x: o.left ?? 0, y: o.top ?? 0, width: w, height: h }, rectViewport: { x: o.left ?? 0, y: o.top ?? 0, width: w, height: h },
     visible: o.visible ?? true, positioning: { position: o.position ?? 'static', zIndex: 'auto' },
-    styles: { ...BASE_STYLES, ...o.styles }, ...(o.scroll ? { scroll: o.scroll } : {}), childCount: 0, textLength: o.textLength ?? 0,
+    styles: { ...BASE_STYLES, ...o.styles }, ...(o.scroll ? { scroll: o.scroll } : {}), childCount: 0, textLength: o.textLength ?? 0, ...(o.hasText === undefined ? {} : { hasText: o.hasText }),
   };
 }
 

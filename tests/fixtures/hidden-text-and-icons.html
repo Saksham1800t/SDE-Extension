@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>visually hidden labels and icon buttons</title>
+<style>
+  body { margin: 0; font: 14px/1.4 sans-serif; }
+  /* the standard "screen reader only" pattern */
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  button { font: inherit; background: none; border: 0; height: 36px; }
+  .icon { width: 36px; padding: 0; border-radius: 4px; }
+  .plain { padding: 0 16px; border-radius: 4px; font-weight: 400; }
+  .pill { padding: 6px 16px; border-radius: 999px; font-weight: 600; }
+  .row { display: flex; gap: 8px; margin: 12px; }
+</style></head>
+<body><main>
+  <h1>Hidden labels and icon buttons</h1>
+  <nav class="row" aria-label="primary">
+    <a href="#a"><span aria-hidden="true">Home</span><span class="sr-only">Home, this label is only for screen readers and is much longer than its box</span></a>
+    <a href="#b"><span aria-hidden="true">Jobs</span><span class="sr-only">Jobs, this label is only for screen readers and is much longer than its box</span></a>
+  </nav>
+  <div class="row" id="icons">
+    <button class="icon" type="button"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg><span class="sr-only">One</span></button>
+    <button class="icon" type="button"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg><span class="sr-only">Two</span></button>
+    <button class="icon" type="button"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg><span class="sr-only">Three</span></button>
+    <button class="icon" type="button"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg><span class="sr-only">Four</span></button>
+    <button class="icon" type="button"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg><span class="sr-only">Five</span></button>
+  </div>
+  <div class="row" id="text">
+    <button class="plain" type="button">Save</button><button class="plain" type="button">Share</button><button class="plain" type="button">Print</button>
+    <button class="plain" type="button">Export</button><button class="plain" type="button">Archive</button><button class="plain" type="button">Rename</button>
+    <button class="plain" type="button">Delete</button><button class="plain" type="button">Move</button><button class="plain" type="button">Copy</button>
+    <button class="pill" type="button">Follow</button><button class="pill" type="button">Connect</button>
+  </div>
+</main></body>
+</html>

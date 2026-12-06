@@ -229,6 +229,7 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
       ...(clipsOverflow(cs) ? { scroll: { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight } } : {}),
       childCount: childTags.length,
       textLength: ownTextLength(el),
+      ...(role === 'button' && tag !== 'input' ? { hasText: (el.textContent ?? '').trim().length > 0 } : {}),
     };
     const accessibleName = accessibleNameOf(el, role);
     if (accessibleName) snap.accessibleName = accessibleName;

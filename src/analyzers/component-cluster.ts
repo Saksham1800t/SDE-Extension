@@ -98,6 +98,14 @@ export function detectComponent(el: ElementSnapshot, cfg: RuleConfig): Detected 
   return null;
 }
 
+/** An icon-only button has no text of its own or is a (near) square: a different design from a labelled button, so they are compared apart. */
+function isIconOnly(el: ElementSnapshot, type: ComponentType): boolean {
+  if (type !== 'button' || el.hasText === undefined) return false;
+  if (!el.hasText) return true;
+  const { width, height } = el.rectDoc;
+  return Math.max(width, height) / Math.min(width, height) <= ICON_SQUARE_RATIO; // a label hidden for screen readers still leaves a square icon button
+}
+
 function bucketOf(height: number, cfg: RuleConfig): Bucket {
   if (height < cfg.buttonSizeBuckets.smMax) return 'sm';
   if (height <= cfg.buttonSizeBuckets.mdMax) return 'md';
@@ -107,6 +115,8 @@ function bucketOf(height: number, cfg: RuleConfig): Bucket {
 // ---------- variants ----------
 
 const TRANSPARENT = 'transparent';
+const ICON_SUFFIX = ':icon';
+const ICON_SQUARE_RATIO = 1.1;
 
 function backgroundKey(el: ElementSnapshot): string {
   const c = parse(el.styles.backgroundColor);
@@ -223,7 +233,7 @@ export function clusterComponents(elements: readonly ElementSnapshot[], cfg: Rul
   const groups = new Map<string, { type: ComponentType; bucket: Bucket; confidence: Confidence; members: Member[] }>();
   for (const m of members) {
     const bucket = bucketOf(m.el.rectDoc.height, cfg);
-    const id = `${m.detected.type}:${m.detected.form}:${bucket}:${variantOf.get(m.el.id) ?? TRANSPARENT}`;
+    const id = `${m.detected.type}:${m.detected.form}:${bucket}:${variantOf.get(m.el.id) ?? TRANSPARENT}${isIconOnly(m.el, m.detected.type) ? ICON_SUFFIX : ''}`;
     const g = groups.get(id);
     if (g) g.members.push(m);
     else groups.set(id, { type: m.detected.type, bucket, confidence: m.detected.confidence, members: [m] });
@@ -248,35 +258,73 @@ const PROP_LABEL: Record<ClusterProperty, string> = {
 };
 const TYPE_LABEL: Record<ComponentCluster['componentType'], string> = { button: 'button', input: 'input', select: 'select', card: 'card', badge: 'badge' };
 
-/** One issue per (cluster, property) with at least one outlier. */
+/**
+ * One issue per set of outlying elements. When the same elements differ in several properties (a pill-shaped
+ * button that is also bolder and padded differently) that is one design variant, not several bugs, so it is one issue.
+ */
 export function clusterIssues(cluster: ComponentCluster, cfg: RuleConfig): AuditIssue[] {
-  const issues: AuditIssue[] = [];
   const kind = TYPE_LABEL[cluster.componentType];
+  const groups = new Map<string, ClusterProperty[]>();
   for (const prop of CLUSTER_PROPERTIES) {
-    const out = cluster.outliers.filter((o) => o.diffs[prop]);
-    if (out.length === 0) continue;
-    const spec = cluster.recommendedSpec[prop]!;
-    const actuals = [...new Set(out.map((o) => o.diffs[prop]!.actual))];
+    const ids = cluster.outliers.filter((o) => o.diffs[prop]).map((o) => o.elementId);
+    if (ids.length === 0) continue;
+    const key = ids.join('|');
+    groups.set(key, [...(groups.get(key) ?? []), prop]);
+  }
+
+  const issues: AuditIssue[] = [];
+  const iconOnly = cluster.clusterId.endsWith(ICON_SUFFIX);
+  const groupLabel = `${cluster.sizeBucket}-size ${iconOnly ? 'icon-only ' : ''}${kind}s (same type, background variant and kind)`;
+  // "definite" describes detecting the component; calling a deviation a bug is a judgement.
+  const confidence: Confidence = cluster.detectionConfidence === 'definite' ? 'likely' : 'heuristic';
+
+  for (const props of groups.values()) {
+    const out = cluster.outliers.filter((o) => o.diffs[props[0]!]);
     const shown = out.slice(0, cfg.issueElementCap);
-    // "definite" describes detecting the component; calling a deviation a bug is a judgement.
-    const confidence: Confidence = cluster.detectionConfidence === 'definite' ? 'likely' : 'heuristic';
-    issues.push({
-      dedupeKey: `component/outlier-${prop}::${cluster.clusterId}::${spec.value}`,
-      ruleId: `component/outlier-${prop}`,
-      source: 'native',
-      category: 'component-consistency',
-      severity: 'warning',
+    const parts = props.map((prop) => {
+      const spec = cluster.recommendedSpec[prop]!;
+      const actuals = [...new Set(out.map((o) => o.diffs[prop]!.actual))];
+      return { prop, spec, actuals };
+    });
+    const first = parts[0]!;
+    const base = {
+      source: 'native' as const,
+      category: 'component-consistency' as const,
+      severity: 'warning' as const,
       confidence,
-      outcome: 'fail',
-      title: `${out.length} of ${cluster.totalInstances} similar ${kind}s have a different ${PROP_LABEL[prop]}`,
-      explanation: `${Math.round(spec.share * 100)}% of these ${cluster.totalInstances} ${cluster.sizeBucket}-size ${kind}s (same type and background variant) use ${PROP_LABEL[prop]} ${spec.value}. ${out.length === 1 ? 'One uses' : `${out.length} use`} ${actuals.join(', ')} instead, which makes the component look inconsistent.`,
-      evidence: { property: prop, expected: spec.value, actual: actuals.join(', '), agreement: `${Math.round(spec.share * 100)}%`, members: String(cluster.totalInstances) },
+      outcome: 'fail' as const,
       occurrenceCount: out.length,
       elementIds: shown.map((o) => o.elementId),
       selectors: shown.map((o) => o.selector),
-      currentValue: actuals.join(', '),
-      expectedValue: spec.value,
-      fix: `Set ${prop} to ${spec.value} on the ${out.length} outlying ${kind}${out.length === 1 ? '' : 's'}. Prefer one shared ${kind} class or design token for ${prop} so they cannot drift.`,
+    };
+    if (parts.length === 1) {
+      const { prop, spec, actuals } = first;
+      issues.push({
+        ...base,
+        dedupeKey: `component/outlier-${prop}::${cluster.clusterId}::${spec.value}`,
+        ruleId: `component/outlier-${prop}`,
+        title: `${out.length} of ${cluster.totalInstances} similar ${kind}s have a different ${PROP_LABEL[prop]}`,
+        explanation: `${Math.round(spec.share * 100)}% of these ${cluster.totalInstances} ${groupLabel} use ${PROP_LABEL[prop]} ${spec.value}. ${out.length === 1 ? 'One uses' : `${out.length} use`} ${actuals.join(', ')} instead, which makes the component look inconsistent.`,
+        evidence: { property: prop, expected: spec.value, actual: actuals.join(', '), agreement: `${Math.round(spec.share * 100)}%`, members: String(cluster.totalInstances) },
+        currentValue: actuals.join(', '),
+        expectedValue: spec.value,
+        fix: `Set ${prop} to ${spec.value} on the ${out.length} outlying ${kind}${out.length === 1 ? '' : 's'}. Prefer one shared ${kind} class or design token for ${prop} so they cannot drift.`,
+      });
+      continue;
+    }
+    const expected = parts.map((p) => `${p.prop} ${p.spec.value}`).join('; ');
+    const actual = parts.map((p) => `${p.prop} ${p.actuals.join(', ')}`).join('; ');
+    const agreement = Math.round(Math.min(...parts.map((p) => p.spec.share)) * 100);
+    issues.push({
+      ...base,
+      dedupeKey: `component/outlier-multiple::${cluster.clusterId}::${props.join('+')}`,
+      ruleId: 'component/outlier-multiple',
+      title: `${out.length} of ${cluster.totalInstances} similar ${kind}s differ from the rest in ${parts.length} properties (${parts.map((p) => PROP_LABEL[p.prop]).join(', ')})`,
+      explanation: `At least ${agreement}% of these ${cluster.totalInstances} ${groupLabel} share one style (${expected}). ${out.length === 1 ? 'One differs' : `${out.length} differ`} in all ${parts.length} properties (${actual}), which looks like a separate variant rather than ${parts.length} separate slips.`,
+      evidence: { property: props.join(','), expected, actual, agreement: `${agreement}%`, members: String(cluster.totalInstances) },
+      currentValue: actual,
+      expectedValue: expected,
+      fix: `If the ${out.length} outlying ${kind}${out.length === 1 ? '' : 's'} should match the rest, apply ${expected}. If they are a deliberate variant, give them their own shared class or design token so they stay together.`,
     });
   }
   return issues;

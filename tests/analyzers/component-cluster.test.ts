@@ -112,11 +112,36 @@ describe('outliers', () => {
     const { clusters } = analyze([...buttons(6), btn({ styles: { fontSize: '15px' } })]);
     expect(clusters[0]!.outliers[0]!.diffs['font-size']).toEqual({ actual: '15px', expected: '14px' });
   });
-  it('finds each differing property separately and lists one issue per property', () => {
+  it('finds each differing property but reports the same outlying elements as one issue', () => {
     const odd = btn({ styles: { borderRadius: '0px', fontWeight: '700' } });
     const { clusters, issues } = analyze([...buttons(6), odd]);
     expect(Object.keys(clusters[0]!.outliers[0]!.diffs).sort()).toEqual(['border-radius', 'font-weight']);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ ruleId: 'component/outlier-multiple', occurrenceCount: 1, evidence: { property: 'border-radius,font-weight' } });
+    expect(issues[0]!.title).toContain('2 properties');
+  });
+  it('keeps separate issues when different elements differ in different properties', () => {
+    const { issues } = analyze([...buttons(8), btn({ styles: { borderRadius: '0px' } }), btn({ styles: { fontWeight: '700' } })]);
     expect(issues.map((i) => i.ruleId).sort()).toEqual(['component/outlier-border-radius', 'component/outlier-font-weight']);
+  });
+  describe('icon-only buttons', () => {
+    const icon = (o: ElOpts = {}) => btn({ width: 36, height: 36, hasText: false, ...o });
+    const labelled = (o: ElOpts = {}) => btn({ hasText: true, ...o });
+    it('are compared apart from labelled buttons', () => {
+      const pill = { styles: { borderRadius: '999px', fontWeight: '600', padding: '6px 16px' } };
+      const { clusters, issues } = analyze([...many(8, () => icon()), ...many(5, () => labelled({ width: 90, height: 36, ...pill }))]);
+      expect(clusters.map((c) => c.clusterId).sort()).toEqual(['button:button:md:#2563eb', 'button:button:md:#2563eb:icon']);
+      expect(clusters.every((c) => c.outliers.length === 0)).toBe(true);
+      expect(issues).toEqual([]);
+    });
+    it('treats a square button whose label is only for screen readers as icon-only', () => {
+      const { clusters } = analyze([...many(4, () => icon()), btn({ width: 36, height: 36, hasText: true })]);
+      expect(clusters).toHaveLength(1);
+      expect(clusters[0]!.totalInstances).toBe(5);
+    });
+    it('leaves buttons alone when the scanner did not say whether they hold text', () => {
+      expect(analyze(buttons(5)).clusters[0]!.clusterId).toBe('button:button:md:#2563eb');
+    });
   });
   it('needs at least 4 members', () => {
     const { clusters, analyzedClusters } = analyze([...buttons(2), btn({ styles: { borderRadius: '0px' } })]);

@@ -138,6 +138,10 @@ describe('clipped text', () => {
     const fit = { scroll: { scrollWidth: 101, clientWidth: 100, scrollHeight: 20, clientHeight: 20 } }; // within tolerance
     expect(ofRule(run(frame([clippedEl(fit), clippedEl({ textLength: 0 }), clippedEl({ visible: false }), clippedEl({ tag: 'input' })])), LAYOUT_RULES.clippedText)).toEqual([]);
   });
+  it('ignores visually hidden (screen reader only) text: a 1px box that clips on purpose', () => {
+    const sr = { scroll: { scrollWidth: 501, clientWidth: 1, scrollHeight: 1, clientHeight: 1 } };
+    expect(ofRule(run(frame([clippedEl({ ...sr, width: 1, height: 1 }), clippedEl({ ...sr, width: 1, height: 20 }), clippedEl({ ...sr, width: 100, height: 1 })])), LAYOUT_RULES.clippedText)).toEqual([]);
+  });
   it('groups repeated components into one issue with the true count', () => {
     const issues = ofRule(run(frame([clippedEl({ signature: 'card' }), clippedEl({ signature: 'card' }), clippedEl({ signature: 'card' }), clippedEl({ signature: 'other' })])), LAYOUT_RULES.clippedText);
     expect(issues.map((i) => i.occurrenceCount).sort()).toEqual([1, 3]);

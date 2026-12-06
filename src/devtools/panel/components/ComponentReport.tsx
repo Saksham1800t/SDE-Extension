@@ -5,7 +5,7 @@ import { itemsForCluster, overlayStore } from '../stores/overlay-store';
 import { Badge, btnPressed, btnSecondary, CheckCircleIcon, ChevronIcon, ClipboardIcon, EyeIcon, SectionTitle, StateCard, type Tone } from './ui';
 
 function variantLabel(clusterId: string): string {
-  const v = clusterId.split(':').slice(3).join(':');
+  const v = clusterId.split(':').slice(3).join(':').replace(/:icon$/, '');
   return v === 'transparent' ? 'no background' : v;
 }
 
@@ -23,7 +23,7 @@ function ClusterCard({ cluster, onCopyCluster }: { cluster: ComponentCluster; on
         <div className="flex flex-wrap items-center gap-2">
           {swatch.startsWith('#') && <span className="h-4 w-4 rounded border border-line-strong" style={{ backgroundColor: swatch }} aria-hidden />}
           <h4 className="font-bold">
-            {cluster.componentType} <span className="font-normal text-fg-2">· {cluster.sizeBucket} · {form === 'aria' ? 'custom role' : form === 'link' ? 'styled link' : `<${form}>`}</span>
+            {cluster.componentType} <span className="font-normal text-fg-2">· {cluster.sizeBucket} · {form === 'aria' ? 'custom role' : form === 'link' ? 'styled link' : `<${form}>`}{cluster.clusterId.endsWith(':icon') ? ' · icon-only' : ''}</span>
           </h4>
           <span className="text-xs text-fg-2">{cluster.totalInstances} instance{cluster.totalInstances === 1 ? '' : 's'}</span>
           <Badge tone="accent" className="!font-medium">{cluster.detectionConfidence}</Badge>
