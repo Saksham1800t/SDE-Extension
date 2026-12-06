@@ -37,6 +37,8 @@ export interface SiteLabels {
   kind: 'synthetic' | 'real';
   stack: string;
   viewport: { width: number; height: number };
+  /** The team's design tokens (CSS variables, a Tailwind theme or W3C JSON), imported through the settings before the findings are read. Pages without it are scanned with no tokens. */
+  tokens?: string;
   /** Defects deliberately placed on the page. Every one must be found (recall); a finding that matches is a TP. */
   seeded: SeededDefect[];
   /** Judgements for everything else the tool reports. */

@@ -1,0 +1,50 @@
+{
+  "kind": "synthetic",
+  "verdicts": [
+    {
+      "ruleId": "token/hardcoded-color",
+      "verdict": "TP",
+      "note": "the compiled stylesheet writes the value of a token (white, border gray, ink, muted) instead of using it"
+    },
+    {
+      "ruleId": "spacing/off-grid-value",
+      "contains": "#promo",
+      "verdict": "TP",
+      "note": "20px padding on an 8px grid; the same defect the token rule reports"
+    }
+  ],
+  "id": "tokens-brand",
+  "stack": "app with tokens",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "tokens": ":root { --color-brand: #2563eb; --color-ink: #0f172a; --color-muted: #64748b; --color-line: #e2e8f0; --color-surface: #ffffff; --space-2: 8px; --space-4: 16px; --space-6: 24px; --radius-md: 8px; --font-size-sm: 14px; --font-size-base: 16px; --font-size-lg: 20px; }",
+  "seeded": [
+    {
+      "ruleId": "token/hardcoded-color",
+      "contains": "#upgrade",
+      "note": "the brand blue written out in the stylesheet where the color-brand token exists"
+    },
+    {
+      "ruleId": "token/off-token-color",
+      "contains": "#promo-a",
+      "note": "purple that is in no color token"
+    },
+    {
+      "ruleId": "token/off-token-radius",
+      "contains": "#promo-a",
+      "note": "13px corner, tokens have 8px"
+    },
+    {
+      "ruleId": "token/off-token-font-size",
+      "contains": "#promo-a",
+      "note": "17px, tokens have 14, 16 and 20"
+    },
+    {
+      "ruleId": "token/off-token-spacing",
+      "contains": "#promo-a",
+      "note": "20px padding, tokens have 8, 16 and 24"
+    }
+  ]
+}

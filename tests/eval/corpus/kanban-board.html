@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Sprint board</title>
+<style>
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: #111827; background: #f1f5f9; }
+  header { padding: 16px 24px; background: #fff; border-bottom: 1px solid #e2e8f0; }
+  h1 { margin: 0; font-size: 20px; }
+  .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 24px; }
+  .col { background: #e2e8f0; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .col h2 { margin: 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: #334155; }
+  .ticket { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .ticket .title { font-weight: 600; }
+  .ticket .meta { color: #475569; font-size: 12px; }
+  .pill { display: inline-block; padding: 0 8px; border-radius: 999px; background: #fef3c7; color: #78350f; font-size: 12px; line-height: 18px; }
+  .pill.done { background: #dcfce7; color: #14532d; }
+</style>
+</head>
+<body>
+<header><h1>Sprint 42</h1></header>
+<main class="board">
+  <section class="col"><h2>To do</h2>
+    <div class="ticket"><span class="title">Fix login redirect</span><span class="meta">APP-101 · <span class="pill">Bug</span></span></div>
+    <div class="ticket"><span class="title">Add export to CSV</span><span class="meta">APP-104 · <span class="pill">Feature</span></span></div>
+    <div class="ticket"><span class="title">Update onboarding copy</span><span class="meta">APP-109 · <span class="pill">Content</span></span></div>
+  </section>
+  <section class="col"><h2>In progress</h2>
+    <div class="ticket"><span class="title">Rate limit the API</span><span class="meta">APP-98 · <span class="pill">Backend</span></span></div>
+    <div class="ticket"><span class="title">Dark mode tokens</span><span class="meta">APP-102 · <span class="pill">Design</span></span></div>
+    <div class="ticket" id="dragging" style="box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3)"><span class="title">Invoice layout</span><span class="meta">APP-107 · <span class="pill">Billing</span></span></div>
+  </section>
+  <section class="col"><h2>Done</h2>
+    <div class="ticket"><span class="title">Migrate sessions</span><span class="meta">APP-90 · <span class="pill done">Backend</span></span></div>
+    <div class="ticket"><span class="title">Retry failed webhooks</span><span class="meta">APP-93 · <span class="pill done">Backend</span></span></div>
+    <div class="ticket"><span class="title">Empty states</span><span class="meta">APP-95 · <span class="pill done">Design</span></span></div>
+  </section>
+</main>
+</body>
+</html>

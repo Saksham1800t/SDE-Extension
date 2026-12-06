@@ -5,7 +5,7 @@ precision, recall or labelling falls short of PLAN §3. The report is written to
 
 ## What this corpus is
 
-**Synthetic.** The 15 pages were written for this repository with a known ground truth, and the labels were written by one reviewer. It
+**Synthetic.** The 19 pages were written for this repository with a known ground truth, and the labels were written by one reviewer. It
 exercises every rule, catches regressions, and includes bait pages (a wide banner inside its own scroller, a gradient headline, a clean
 design system) to catch false positives. It does **not** satisfy PLAN §13.3, which asks for 30 real sites judged by two reviewers.
 
@@ -15,6 +15,7 @@ design system) to catch false positives. It does **not** satisfy PLAN §13.3, wh
 - `corpus/<id>.labels.json`:
   - `kind`: `synthetic` or `real`. A report made only of synthetic sites says so at the top.
   - `viewport`: the window the page is scanned in.
+  - `tokens` (optional): the team's design tokens as CSS variables, a Tailwind theme or W3C JSON. They are imported through the settings screen after the scan, so the token rules have something to compare with. Without it a page is scanned with no tokens.
   - `seeded`: defects put on the page deliberately. Each must be found (recall), and a finding that matches one is a true positive.
   - `verdicts`: `{ ruleId, contains?, verdict: "TP" | "FP", note }` for every other finding the tool reports.
   - `ruleId` may end in `*`; `contains` is matched against the finding's selectors.

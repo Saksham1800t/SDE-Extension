@@ -1,0 +1,22 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "cards-gallery",
+  "stack": "marketing",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "component/outlier-border-radius",
+      "contains": "#odd-card",
+      "note": "one of six feature cards has a 2px corner where the rest have 12px"
+    },
+    {
+      "ruleId": "component/outlier-border-radius",
+      "contains": "#odd-tag",
+      "note": "one tag has an 8px corner where the other seven are pills"
+    }
+  ]
+}

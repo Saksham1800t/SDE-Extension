@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Features: Lumen</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #0f172a; background: #f8fafc; }
+  main { max-width: 1100px; margin: 0 auto; padding: 48px 24px; }
+  h1 { margin: 0 0 8px; font-size: 32px; }
+  .lead { margin: 0 0 32px; color: #334155; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12); display: flex; flex-direction: column; gap: 8px; }
+  .card h2 { margin: 0; font-size: 20px; }
+  .card p { margin: 0; color: #334155; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+  .tag { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #dbeafe; color: #1e3a8a; font-size: 13px; line-height: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Everything in one place</h1>
+  <p class="lead">Six things teams ask us for first.</p>
+  <div class="grid">
+    <article class="card"><h2>Boards</h2><p>Plan work visually and keep every status in view.</p></article>
+    <article class="card"><h2>Timelines</h2><p>See how projects line up across a quarter.</p></article>
+    <article class="card"><h2>Automations</h2><p>Hand repetitive steps to rules you set once.</p></article>
+    <article class="card"><h2>Reports</h2><p>Share a weekly summary without opening a spreadsheet.</p></article>
+    <article class="card"><h2>Integrations</h2><p>Connect the tools your team already pays for.</p></article>
+    <article class="card" id="odd-card" style="border-radius: 2px"><h2>Security</h2><p>Single sign-on, audit logs and fine-grained roles.</p></article>
+  </div>
+  <div class="tags">
+    <span class="tag">New</span><span class="tag">Beta</span><span class="tag">Popular</span><span class="tag">Fast</span>
+    <span class="tag">Secure</span><span class="tag">Mobile</span><span class="tag">Offline</span>
+    <span class="tag" id="odd-tag" style="border-radius: 8px">Legacy</span>
+  </div>
+</main>
+</body>
+</html>

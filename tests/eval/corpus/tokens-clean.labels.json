@@ -1,0 +1,12 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "tokens-clean",
+  "stack": "app with tokens",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "tokens": ":root { --color-brand: #2563eb; --color-ink: #0f172a; --color-muted: #64748b; --color-line: #e2e8f0; --color-surface: #ffffff; --space-2: 8px; --space-4: 16px; --space-6: 24px; --radius-md: 8px; --font-size-sm: 14px; --font-size-base: 16px; --font-size-lg: 20px; }",
+  "seeded": []
+}

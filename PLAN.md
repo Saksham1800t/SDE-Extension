@@ -109,9 +109,9 @@ Findings behind the misses:
 
 ### Eval corpus status (PLAN §13.3)
 
-`tests/eval/corpus/` holds **15 synthetic pages** (marketing, dashboard, e-commerce, docs, blog, auth form, pricing, AI-generated landing, portfolio, news, mobile, settings form, web components, embeds, and a clean design-system page) authored with a known ground truth and labelled by **one reviewer**. That is a regression suite, **not** the §13.3 corpus: it has no real sites and no second reviewer, so its precision figures say nothing about real-world precision.
+`tests/eval/corpus/` holds **19 synthetic pages** (marketing, dashboard, e-commerce, docs, blog, auth form, pricing, AI-generated landing, portfolio, news, mobile, settings form, web components, embeds, a clean design-system page, a card and badge gallery, a kanban board, and two pages scanned with a design-token set, one with seeded token defects and one clean) authored with a known ground truth and labelled by **one reviewer**. That is a regression suite, **not** the §13.3 corpus: it has no real sites and no second reviewer, so its precision figures say nothing about real-world precision.
 
-Result at step 15: 21 findings, 0 false positives (definite 12/12, likely 8/8, heuristic 1/1), 21 of 23 seeded defects found (91.3%). The two misses are placeholder-only inputs: axe-core accepts a placeholder as an accessible name and SDE-Deslop inherits that. Bait pages (a wide banner inside its own scroller, a gradient headline, a clean design system) produced no failing findings. The §13.3 release gate on real sites is **not met** because it has not been run.
+Result at 19 sites (Revision 3.10): 37 findings, 1 false positive, 28 of 30 seeded defects found (93.3%), gate PASS; the new rules' figures are in Revision 3.10. Result at step 15 (the first 15 sites): 21 findings, 0 false positives (definite 12/12, likely 8/8, heuristic 1/1), 21 of 23 seeded defects found (91.3%). The two misses are placeholder-only inputs: axe-core accepts a placeholder as an accessible name and SDE-Deslop inherits that. Bait pages (a wide banner inside its own scroller, a gradient headline, a clean design system) produced no failing findings. The §13.3 release gate on real sites is **not met** because it has not been run.
 
 ## 4. Tech Stack
 
@@ -757,13 +757,14 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 **Exit:** the §3 perf budgets are met; precision targets are met on corpus v1; installs on Chrome and Edge with no warnings beyond the expected host prompt.
 
 ### v0.2 — Tokens & consistency
-- Stylesheet index (tier 2 provenance) (built, Revision 3.8); cross-origin CSS fetch still to do
+- Stylesheet index (tier 2 provenance) (built, Revision 3.8); cross-origin CSS fetch **on hold** (Revision 3.10: it conflicts with RULES rule 1)
 - Token import/adopt/export (CSS, Tailwind, W3C) (built, Revision 3.7; the stylesheet index, tier 2, is still to do)
 - Typography and spacing analyzers
 - Card and badge clustering (built, Revision 3.6)
 - Settings: rule toggles and thresholds (built, Revision 3.4); caps and debounce still to do
 - Cross-origin frame grants (built, Revision 3.9)
-- APCA advisory, if the license is cleared
+- APCA advisory, if the license is cleared: **not cleared, not built** (Revision 3.10)
+- Eval corpus: 19 of the 30 sites (Revision 3.10), with a token set per page where the page has one
 
 **Exit:** token findings are labeled with their provenance tier; corpus expanded to 30 sites, with precision targets still met.
 
@@ -815,6 +816,13 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.10 (from Revision 3.9)
+1. **The eval corpus now covers the card, badge and token rules.** A page's labels file can carry `tokens` (CSS variables, a Tailwind theme or W3C JSON); the eval imports them through the settings screen, as a person would, before reading the findings. Four synthetic pages were added (19 sites): `cards-gallery`, `kanban-board`, `tokens-brand` (five seeded token defects on a compiled stylesheet) and `tokens-clean` (the same tokens used through `var()`, which must give no token finding).
+   - Result: the gate passes. `token/hardcoded-color` 5 TP, 0 FP; each `token/off-token-*` rule 1 TP; `component/outlier-border-radius` on a card and on a badge 1 TP each. `component/outlier-box-shadow` has 1 FP: a kanban card that is lifted while it is dragged. The difference is real, but it is a state and not an inconsistency, so the card/badge rules will report such cases. Heuristic tier overall is 3 TP and 1 FP (75%, target 60%).
+   - These are single-reviewer, synthetic figures, built by the same person who wrote the rules. They show the rules do what they say on pages written to exercise them; they are not an estimate of real-world precision, and the §13.3 gate on real sites is still not run. The corpus is at 19 of the 30 sites the v0.2 exit asks for.
+2. **APCA advisory: not built.** The `apca-w3` license ("Limited W3 License") limits use to web content under WCAG, requires that any implementation follow its reference algorithm and constants unmodified, restricts use of the names APCA and SAPC to compliant code, and gives its owners a right to audit commercial integrations. This extension would be shipped to a store, so whether those terms are acceptable is a decision for the project owner. Until that is decided nothing from the package is installed or copied, and the contrast checks remain WCAG 2.x only.
+3. **Cross-origin CSS fetch: on hold.** Reading a stylesheet that the page loads from another origin means the service worker requests that file itself, from a host the person has granted. RULES rule 1 says the extension sends no network requests except AI provider calls the user enabled, and `docs/PRIVACY.md` says the same. The request would be for a file the page already loads, with credentials omitted, but it is still a request the extension makes, so it needs an explicit decision and a change to those two documents before any code. The tier-2 index is unaffected: sheets it cannot read are counted and never guessed at.
 
 ### Revision 3.9 (from Revision 3.8)
 1. **Cross-origin frame grants (§5.1, §7.2).** A frame from another site was silently left out. Now each frame's content script reports the sites of the cross-origin `<iframe>`s it could not enter (origin only, from the frame's address; http and https only), and the report's `coverage.framesSkipped` lists those sites that no scanned frame covers. The Health tab shows them with an **Allow and scan** button per site. The button calls `chrome.permissions.request` for that one site (the browser shows its own prompt), the service worker registers and injects the content script, waits until every injected frame answers a `content/ping`, and the panel scans again. Nothing is requested on its own, and declining changes nothing.

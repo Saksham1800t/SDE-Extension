@@ -29,6 +29,14 @@ for (const file of labelFiles) {
     const { tabId } = await openSite(context, serviceWorker, `${siteOrigin}/corpus/${labels.id}.html`, labels.viewport);
     const panel = await openPanel(context, extensionId, tabId, siteOrigin);
     await scanAndWait(panel);
+    if (labels.tokens) {
+      // Through the settings screen, as a person would; the scan on screen is re-scored without a rescan.
+      await panel.getByTestId('settings-toggle').click();
+      await panel.getByTestId('tokens-input').fill(labels.tokens);
+      await panel.getByTestId('tokens-import').click();
+      await expect(panel.getByTestId('tokens-current')).toBeVisible();
+      await panel.getByTestId('settings-done').click();
+    }
 
     const score = Number(await panel.getByTestId('score').getAttribute('data-score'));
     const read = async (): Promise<RawIssue[]> =>

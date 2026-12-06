@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Northwind: account</title>
+<style>
+  /* A compiled stylesheet: plain values, as a build step leaves them. */
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/24px system-ui, sans-serif; color: #0f172a; background: #ffffff; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px; }
+  h1 { margin: 0 0 16px; font-size: 20px; line-height: 28px; }
+  .panel { border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .panel p { margin: 0 0 8px; color: #64748b; font-size: 14px; line-height: 20px; }
+  .btn-primary { background: #2563eb; color: #ffffff; border: 0; border-radius: 8px; padding: 8px 16px; font: 600 16px/24px system-ui; }
+  .btn-quiet { background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 16px; font: 600 16px/24px system-ui; }
+  .promo { background: #7c3aed; color: #ffffff; border-radius: 13px; padding: 20px; margin-bottom: 16px; font-size: 17px; line-height: 24px; }
+  .row { display: flex; gap: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Your account</h1>
+  <section class="panel"><p>Plan: Team, renews on the 1st.</p><div class="row"><button class="btn-primary" id="upgrade" type="button">Upgrade</button><button class="btn-quiet" type="button">Manage billing</button></div></section>
+  <section class="panel"><p>Usage this month is within your limit.</p><div class="row"><button class="btn-quiet" type="button">View usage</button></div></section>
+  <div class="promo" id="promo-a">Try the new reports, free for 14 days.</div>
+  <div class="promo" id="promo-b">Invite two teammates and get a month on us.</div>
+</main>
+</body>
+</html>

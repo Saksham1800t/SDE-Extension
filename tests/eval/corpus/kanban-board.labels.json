@@ -1,0 +1,18 @@
+{
+  "kind": "synthetic",
+  "verdicts": [
+    {
+      "ruleId": "component/outlier-box-shadow",
+      "contains": "#dragging",
+      "verdict": "FP",
+      "note": "a card being dragged is lifted on purpose; the difference is real but is a state, not an inconsistency"
+    }
+  ],
+  "id": "kanban-board",
+  "stack": "dashboard",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": []
+}
