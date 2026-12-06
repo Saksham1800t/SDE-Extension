@@ -8,7 +8,7 @@ _Version 0.1.0. Applies to the extension as built from this repository._
 - It makes **no network requests** of its own. v0.1 has no AI provider integration and no update ping beyond the browser's own extension updates.
 - Page data is processed in memory and discarded when you close DevTools or the side panel, switch tabs, or reload. It is not stored, except for a baseline you choose to save (see below).
 - Data leaves the panel in two ways, both started by you. The **Copy Prompt** button copies text to your clipboard after you have read and optionally
-  edited it. What you paste it into afterward (an AI tool, a ticket) is outside the extension. The **Export** buttons (the report as Markdown, JSON or one HTML file, and your design tokens) save a file through the browser's download; they never use the clipboard and send nothing. A report export holds the score, the findings and the component groups, with secrets masked; it has no page text, element references or computed styles, and you can leave out the page address.
+  edited it. What you paste it into afterward (an AI tool, a ticket) is outside the extension. The **Export** buttons (the report as Markdown, JSON or one HTML file, and your design tokens) save a file through the browser's download; they never use the clipboard and send nothing. The comparison with a baseline can be saved the same way (Markdown, JSON or HTML); it holds the scores and the findings that are new, resolved or changed, with secrets masked, and has no selectors. A report export holds the score, the findings and the component groups, with secrets masked; it has no page text, element references or computed styles, and you can leave out the page address.
 
 ## What the extension reads
 

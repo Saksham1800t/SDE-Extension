@@ -789,7 +789,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ### v0.5 — Baselines, regression & reporting
 - Named baselines (per URL pattern and viewport) (built, Revision 3.11)
 - Regression diff keyed by `dedupeKey`: new, resolved, and changed confidence or severity; cluster drift; category deltas (built, Revision 3.11)
-- Redacted exports as Markdown, JSON (`schemaVersion`), and self-contained HTML (built, Revision 3.12)
+- Redacted exports as Markdown, JSON (`schemaVersion`), and self-contained HTML (built, Revision 3.12; the comparison with a baseline too, Revision 3.18)
 - **Stretch:** a Next.js integration, if not covered in v0.4
 
 **Exit:** exports pass the privacy fixtures; diffs remain stable across recalibration notices.
@@ -816,6 +816,13 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.18 (from Revision 3.17)
+1. **Export of a baseline comparison (v0.5).** The Baseline tab has an "Export this comparison" section with the same three formats, the same "include the page address" choice and the same download path as the report export (no clipboard, nothing sent). It holds the verdict (regression, no regression or no change), both scores and the change, the category changes, the new, resolved and changed findings (rule, severity, confidence, title, how many places) and the component groups that moved, with the baseline's name and the date it was saved. A baseline keeps no selectors, element ids or evidence, so the export has none either. Every string, the baseline's name included, goes through the redactor again.
+   - When scoring was recalibrated since the baseline was saved the export says so and gives no score or category changes, as the panel does. The JSON has its own `format` (`sde-deslop-comparison`) so a reader can tell it from a report.
+   - Shared pieces: the export controls (format, address, download) are one component used by both exports; the HTML page shell, the escaping helpers and the redactor wrapper are exported from `report-export.ts`; `diffIsEmpty` moved into `analyzers/baseline.ts` so the panel and the export agree on "no changes".
+   - Tests: the document (verdict, scores, categories, new, resolved, changed, component groups), no selectors or ids in any format, the page address left out, recalibration, secrets in names and titles, valid JSON, escaping in Markdown and HTML, file names, and an e2e run that saves a baseline, breaks the page and downloads all three formats.
+   - Still not built for v0.5: a JSON import, renaming or editing a baseline's page pattern, and the Next.js stretch.
 
 ### Revision 3.17 (from Revision 3.16)
 1. **Static keyboard rules (§8.6, static pass; no permission).** Two rules read the scan alone and count in the accessibility category; the keyboard walk in the Views tab stays the opt-in way to see what only key presses show.

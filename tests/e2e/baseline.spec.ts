@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from './fixtures';
 import { openPanel, openSite, openTab, rescanAndWait, scanViaUi } from './helpers';
 
@@ -59,4 +60,50 @@ test('a baseline does not apply to another page', async ({ context, extensionId,
   await rescanAndWait(panel);
   await openTab(panel, /^baseline/i);
   await expect(panel.getByTestId('baseline-none')).toBeVisible();
+});
+
+test('a comparison with a baseline can be saved as a file, and holds the regression and no selectors', async ({ context, extensionId, serviceWorker, siteOrigin }) => {
+  test.setTimeout(120_000);
+  const { site, tabId } = await openSite(context, serviceWorker, `${siteOrigin}/layout-ok.html`, { width: 900, height: 700 });
+  const panel = await openPanel(context, extensionId, tabId, siteOrigin);
+  await scanViaUi(panel);
+  await openTab(panel, /^baseline/i);
+  await panel.getByTestId('baseline-name').fill('before the banner');
+  await panel.getByTestId('baseline-save').click();
+  await expect(panel.getByTestId('baseline-select')).toContainText('before the banner');
+
+  await site.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div id="wide" style="width: 2400px; height: 12px; background: #94a3b8"></div>'));
+  await rescanAndWait(panel);
+  await openTab(panel, /^baseline/i);
+  await expect(panel.getByTestId('baseline-verdict')).toContainText('Regression');
+
+  const save = async (format: string) => {
+    await panel.getByTestId('compare-export-format').selectOption(format);
+    const pending = panel.waitForEvent('download');
+    await panel.getByTestId('compare-export-download').click();
+    const file = await pending;
+    return { name: file.suggestedFilename(), text: readFileSync((await file.path())!, 'utf8') };
+  };
+
+  const md = await save('markdown');
+  expect(md.name).toMatch(/^sde-deslop-comparison-\d{4}-\d{2}-\d{2}\.md$/);
+  expect(md.text).toContain('# SDE-Deslop comparison');
+  expect(md.text).toContain('**Regression: something got worse since the baseline.**');
+  expect(md.text).toContain('before the banner');
+  expect(md.text).toMatch(/## New findings \(\d+\)/);
+  expect(md.text).not.toMatch(/#wide|selector|elementIds/);
+
+  const json = await save('json');
+  const parsed = JSON.parse(json.text) as { format: string; verdict: string; newFindings: Array<{ ruleId: string }>; page: { url: string | null } };
+  expect(parsed).toMatchObject({ format: 'sde-deslop-comparison', verdict: 'regression' });
+  expect(parsed.newFindings.map((f) => f.ruleId)).toContain('layout/horizontal-overflow');
+  expect(parsed.page.url).toBe(`${siteOrigin}/layout-ok.html`);
+
+  await panel.getByTestId('compare-export-url').uncheck();
+  const html = await save('html');
+  expect(html.text).toContain("default-src 'none'");
+  expect(html.text).not.toContain('127.0.0.1');
+  expect(html.text).not.toMatch(/<script|<link|<img|<iframe/i);
+
+  await panel.getByTestId('baseline-delete').click();
 });

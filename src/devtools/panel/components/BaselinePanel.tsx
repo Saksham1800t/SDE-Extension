@@ -1,8 +1,10 @@
 import { useState, useSyncExternalStore } from 'react';
-import { baselinesFor, diffReport, type RegressionDiff } from '../../../analyzers/baseline';
+import { baselinesFor, diffIsEmpty, diffReport, type RegressionDiff } from '../../../analyzers/baseline';
 import type { AuditReport } from '../../../types/audit';
 import type { Baseline } from '../../../types/baseline';
 import { baselineStore } from '../stores/baseline-store';
+import { comparisonFileName, renderComparison } from '../utils/comparison-export';
+import { ExportControls } from './ExportSection';
 import { btnPrimary, btnSecondary, InfoIcon, SectionTitle } from './ui';
 
 interface Props {
@@ -24,7 +26,7 @@ const CATEGORY_LABEL: Record<string, string> = {
 };
 
 function Comparison({ diff, baseline }: { diff: RegressionDiff; baseline: Baseline }) {
-  const nothing = diff.added.length + diff.resolved.length + diff.changed.length + diff.clusters.length + diff.categoryDeltas.length === 0 && !diff.scoreDelta;
+  const nothing = diffIsEmpty(diff);
   return (
     <div className="space-y-3" data-testid="baseline-diff" data-regressed={diff.regressed ? 'true' : 'false'}>
       {diff.recalibrated && (
@@ -161,6 +163,13 @@ export function BaselinePanel({ report, complete }: Props) {
               </button>
             </div>
             {complete ? <Comparison diff={diffReport(selected, report)} baseline={selected} /> : <p className="text-sm text-fg-2">The comparison appears once the scan has finished.</p>}
+            <ExportControls
+              title="Export this comparison"
+              blurb="Saves what changed since this baseline: the scores, the new, resolved and changed findings and the component groups that moved. It has no selectors, page text or styles, and secrets are masked. Nothing is copied or sent anywhere."
+              ready={complete}
+              idPrefix="compare-export"
+              build={(format, opts) => ({ text: renderComparison(selected, report, diffReport(selected, report), format, opts), fileName: comparisonFileName(format, opts.now) })}
+            />
           </>
         )}
       </div>

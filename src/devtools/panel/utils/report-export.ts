@@ -66,7 +66,7 @@ export interface ExportDoc {
   coverage: { elements: number; frames: number; framesNotScanned: number; checkedByAxe: number };
 }
 
-const clean = (s: string): string => redactText(s);
+export const clean = (s: string): string => redactText(s);
 
 function issueOf(i: AuditIssue): ExportedIssue {
   return {
@@ -128,8 +128,8 @@ export const toJson = (doc: ExportDoc): string => `${JSON.stringify(doc, null, 2
 // ---------- Markdown ----------
 
 /** Plain text that cannot start markup: the characters Markdown and its inline HTML treat as special are escaped. */
-const md = (s: string): string => s.replace(/\r?\n/g, ' ').replace(/[\\`*_[\]<>|]/g, (c) => `\\${c}`);
-const code = (s: string): string => `\`${s.replace(/`/g, "'").replace(/\r?\n/g, ' ')}\``;
+export const md = (s: string): string => s.replace(/\r?\n/g, ' ').replace(/[\\`*_[\]<>|]/g, (c) => `\\${c}`);
+export const code = (s: string): string => `\`${s.replace(/`/g, "'").replace(/\r?\n/g, ' ')}\``;
 
 function issueMd(i: ExportedIssue, n: number): string[] {
   const lines = [`### ${n}. ${md(i.title)}`, '', `- Rule: ${code(i.ruleId)} (${md(i.severity)}, ${i.confidence})`, `- Found: ${md(i.found || 'n/a')}${i.expected ? `   Expected: ${md(i.expected)}` : ''}`];
@@ -177,9 +177,9 @@ export function toMarkdown(doc: ExportDoc): string {
 
 // ---------- HTML ----------
 
-const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+export const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-const STYLE = `
+export const STYLE = `
   :root { color-scheme: light dark; }
   body { font: 15px/1.5 system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 24px; }
   h1 { margin: 0 0 8px; } h2 { margin-top: 32px; border-bottom: 1px solid #8884; padding-bottom: 4px; }
@@ -203,6 +203,24 @@ function issueHtml(i: ExportedIssue): string {
   return `<article><h3>${esc(i.title)}<span class="tag">${esc(i.severity)}</span><span class="tag">${esc(i.confidence)}</span></h3><p><code>${esc(i.ruleId)}</code></p><dl>${rows.join('')}</dl></article>`;
 }
 
+/** The page around the body: inline style only, and a policy that forbids loading anything. */
+export function htmlPage(title: string, body: string): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style>${STYLE}</style>
+</head>
+<body>
+${body}
+</body>
+</html>
+`;
+}
+
 /** One file: inline style, no script, no images or fonts to load. The policy in the page forbids everything but its own style. */
 export function toHtml(doc: ExportDoc): string {
   const body: string[] = [`<h1>SDE-Deslop report</h1>`, `<p class="score">${doc.score}<small>/100</small></p>`];
@@ -221,20 +239,7 @@ export function toHtml(doc: ExportDoc): string {
       body.push(`<article><h3>${esc(c.type)} group <code>${esc(c.id)}</code></h3><p>Consistency ${c.consistency}/100 across ${c.instances} instances.${spec ? ` Most common values: ${spec}.` : ''}</p>${outliers ? `<ul>${outliers}</ul>` : ''}</article>`);
     }
   }
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SDE-Deslop report</title>
-<style>${STYLE}</style>
-</head>
-<body>
-${body.join('\n')}
-</body>
-</html>
-`;
+  return htmlPage('SDE-Deslop report', body.join('\n'));
 }
 
 export function renderExport(report: AuditReport, format: ExportFormat, opts: ExportOptions): string {

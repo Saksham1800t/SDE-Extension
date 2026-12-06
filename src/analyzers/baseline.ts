@@ -158,6 +158,9 @@ export interface RegressionDiff {
   regressed: boolean;
 }
 
+/** Nothing differs from the baseline. */
+export const diffIsEmpty = (d: RegressionDiff): boolean => d.added.length + d.resolved.length + d.changed.length + d.clusters.length + d.categoryDeltas.length === 0 && !d.scoreDelta;
+
 const toStored = (i: AuditIssue): StoredIssue => ({ dedupeKey: i.dedupeKey, ruleId: i.ruleId, severity: i.severity, confidence: i.confidence, title: i.title, occurrences: i.occurrenceCount });
 
 /** Compares a finished scan with a baseline. Findings are matched by `dedupeKey`. */
