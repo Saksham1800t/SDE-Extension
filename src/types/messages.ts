@@ -1,6 +1,7 @@
 // PLAN §5.1: typed discriminated union, validated at runtime. Unknown messages are dropped.
 import type { AxeMeta, AxeRuleSlice } from './a11y';
 import type { ElementSnapshot, FrameMeta } from './snapshot';
+import { MAX_PROBE_TARGETS, PROBE_STATES, type StateProbeResult, type StateTarget } from './states';
 import { COLOR_SCHEMES, MAX_VIEWPORT, MIN_VIEWPORT, type CdpFailure, type CdpState, type ColorScheme, type ViewportPreset } from './viewport';
 
 export const PORT_NAME = 'uilint-panel';
@@ -39,6 +40,8 @@ export type PanelToWorker =
   | { kind: 'cdp/emulate'; tabId: number; preset: ViewportPreset }
   /** Show the page with this color scheme preferred (PLAN §8.7b), through the same session. */
   | { kind: 'cdp/scheme'; tabId: number; scheme: ColorScheme }
+  /** Look at how these elements change when hovered, keyboard-focused and pressed (PLAN §8.7c). Answered with `cdp/states`. */
+  | { kind: 'cdp/probe-states'; tabId: number; targets: StateTarget[] }
   | { kind: 'cdp/release'; tabId: number };
 
 export type WorkerToPanel =
@@ -48,7 +51,8 @@ export type WorkerToPanel =
   | { kind: 'scan/chunk'; requestId: string; frameId: number; elements: ElementSnapshot[]; done: boolean; meta?: FrameMeta }
   | { kind: 'axe/chunk'; requestId: string; frameId: number; rules: AxeRuleSlice[]; done: boolean; meta?: AxeMeta; error?: string }
   | { kind: 'error'; message: string; requestId?: string }
-  | { kind: 'cdp/state'; tabId: number; state: CdpState; presetId?: string; failure?: CdpFailure; message?: string };
+  | { kind: 'cdp/state'; tabId: number; state: CdpState; presetId?: string; failure?: CdpFailure; message?: string }
+  | { kind: 'cdp/states'; tabId: number; result: StateProbeResult };
 
 export type WorkerToContent =
   | ({ kind: 'scan/request'; requestId: string } & PhaseInfo)
@@ -145,6 +149,21 @@ function isPreset(v: unknown): v is ViewportPreset {
   return isRecord(v) && isStr(v.id) && v.id.length <= 40 && isStr(v.label) && v.label.length <= 80 && inRange(v.width) && inRange(v.height) && isNum(v.deviceScaleFactor) && v.deviceScaleFactor >= 1 && v.deviceScaleFactor <= 4 && isBool(v.mobile);
 }
 
+function isStateTarget(v: unknown): v is StateTarget {
+  return isRecord(v) && isStr(v.elementId) && v.elementId.length <= 100 && isStr(v.selector) && v.selector.length > 0 && v.selector.length <= 2000 && isStr(v.group) && v.group.length <= 200 && isStr(v.kind) && v.kind.length <= 40;
+}
+
+function isStateProbe(p: unknown): boolean {
+  if (!isStateTarget(p)) return false;
+  const rest = p as unknown as { disabled?: unknown; changes?: unknown };
+  const names = (c: unknown) => Array.isArray(c) && c.length <= 40 && c.every((n) => isStr(n) && n.length <= 40);
+  return isBool(rest.disabled) && isRecord(rest.changes) && PROBE_STATES.every((st) => names((rest.changes as Record<string, unknown>)[st]));
+}
+
+function isStateProbeResult(v: unknown): v is StateProbeResult {
+  return isRecord(v) && isNum(v.unresolved) && Array.isArray(v.probes) && v.probes.length <= MAX_PROBE_TARGETS && v.probes.every(isStateProbe);
+}
+
 function isPhaseInfo(v: Record<string, unknown>): boolean {
   return (v.phase === undefined || v.phase === 'viewport' || v.phase === 'rest') && (v.sessionId === undefined || (isStr(v.sessionId) && v.sessionId.length <= 100));
 }
@@ -168,6 +187,8 @@ export function isPanelToWorker(v: unknown): v is PanelToWorker {
       return isNum(v.tabId) && isPreset(v.preset);
     case 'cdp/scheme':
       return isNum(v.tabId) && COLOR_SCHEMES.includes(v.scheme as ColorScheme);
+    case 'cdp/probe-states':
+      return isNum(v.tabId) && Array.isArray(v.targets) && v.targets.length <= MAX_PROBE_TARGETS && v.targets.every(isStateTarget);
     case 'cdp/release':
       return isNum(v.tabId);
     default:
@@ -197,6 +218,8 @@ export function isWorkerToPanel(v: unknown): v is WorkerToPanel {
         (v.failure === undefined || CDP_FAILURES.has(v.failure as string)) &&
         (v.message === undefined || (isStr(v.message) && v.message.length <= 500))
       );
+    case 'cdp/states':
+      return isNum(v.tabId) && isStateProbeResult(v.result);
     default:
       return false;
   }
@@ -233,5 +256,5 @@ export function isContentToWorker(v: unknown): v is ContentToWorker {
 }
 
 export const MESSAGE_KINDS: readonly Kind[] = [
-  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state',
+  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state', 'cdp/probe-states', 'cdp/states',
 ];

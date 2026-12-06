@@ -236,6 +236,8 @@ function modeOf(values: readonly string[]): { value: string; count: number } {
   return best;
 }
 
+const MAX_CLUSTER_MEMBERS = 40;
+
 function buildCluster(clusterId: string, type: ComponentType, bucket: Bucket, confidence: Confidence, members: Member[], cfg: RuleConfig): ComponentCluster {
   const props = propertiesOf(type);
   const table = members.map((m) => Object.fromEntries(props.map((p) => [p, propertyValue(m.el, p, cfg)])) as Record<ClusterProperty, string>);
@@ -270,6 +272,7 @@ function buildCluster(clusterId: string, type: ComponentType, bucket: Bucket, co
     consistencyScore: round(100 * (1 - deviations / (members.length * props.length)), 1),
     totalInstances: members.length,
     recommendedSpec: spec,
+    members: members.filter((m) => m.el.frameId === 0).slice(0, MAX_CLUSTER_MEMBERS).map((m) => ({ elementId: m.el.id, selector: m.el.selector })),
     outliers,
   };
 }

@@ -298,3 +298,17 @@ describe('badges', () => {
     expect(a.issues[0]).toMatchObject({ ruleId: 'component/outlier-multiple', severity: 'info', confidence: 'heuristic' });
   });
 });
+
+describe('members', () => {
+  it('lists the elements of the group in the page itself, with their selectors, up to a cap', () => {
+    const els = buttons(5);
+    const c = analyze(els).clusters[0]!;
+    expect(c.members).toEqual(els.map((e) => ({ elementId: e.id, selector: e.selector })));
+    expect(analyze(buttons(60)).clusters[0]!.members).toHaveLength(40);
+  });
+  it('leaves out elements from other frames, which the debugger probe cannot name', () => {
+    const inFrame = many(3, () => ({ ...btn(), frameId: 2 }));
+    const c = analyze([...buttons(4), ...inFrame]).clusters[0]!;
+    expect(c.members).toHaveLength(4);
+  });
+});

@@ -12,6 +12,8 @@ import { overlayStore } from './stores/overlay-store';
 import { reviewStore } from './stores/review-store';
 import { scanStore } from './stores/scan-store';
 import { baselineStore } from './stores/baseline-store';
+import { statesStore } from './stores/states-store';
+import type { StateTarget } from '../../types/states';
 import { schemeSteps, schemeStore, viewportSteps, viewportStore, type EmulationStore, type EmulationStep } from './stores/emulation-store';
 import { settingsStore } from './stores/settings-store';
 import { resolveTarget, targetSource, watchActiveTab, type Target } from './target';
@@ -80,7 +82,13 @@ export function App() {
     },
     [send, scanToEnd, startScan],
   );
-  const runViews = useMemo(() => ({ sizes: () => runEmulation(viewportStore, viewportSteps), schemes: () => runEmulation(schemeStore, schemeSteps) }), [runEmulation]);
+  const runStates = useCallback(
+    (targets: StateTarget[]) => {
+      void statesStore.run({ tabId: tabIdRef.current, send, requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }), targets });
+    },
+    [send],
+  );
+  const runViews = useMemo(() => ({ sizes: () => runEmulation(viewportStore, viewportSteps), schemes: () => runEmulation(schemeStore, schemeSteps), states: runStates }), [runEmulation, runStates]);
 
   useEffect(() => {
     startScanRef.current = startScan;
@@ -118,6 +126,10 @@ export function App() {
         case 'cdp/state':
           viewportStore.onCdpState(raw);
           schemeStore.onCdpState(raw);
+          statesStore.onMessage(raw);
+          break;
+        case 'cdp/states':
+          statesStore.onMessage(raw);
           break;
         case 'scan/chunk':
           scanStore.onChunk(raw);
@@ -149,6 +161,7 @@ export function App() {
       reviewStore.close();
       scanStore.reset();
       schemeStore.reset();
+      statesStore.reset();
       viewportStore.reset(); // stops a run of either kind that was in progress; it puts the old page back by itself
       overlayStore.bind((m) => port.postMessage(m), next.tabId);
       tabIdRef.current = next.tabId;

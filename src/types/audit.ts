@@ -53,6 +53,8 @@ export interface ComponentCluster {
   consistencyScore: number; // 0–100; clusters sorted ascending
   totalInstances: number;
   recommendedSpec: Record<string, { value: string; share: number }>;
+  /** Members in the page's own frame, up to MAX_CLUSTER_MEMBERS: what the interaction-state check (PLAN §8.7b) is run on. */
+  members?: Array<{ elementId: string; selector: string }>;
   outliers: Array<{
     elementId: string;
     selector: string;

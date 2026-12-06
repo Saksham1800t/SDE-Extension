@@ -99,3 +99,25 @@ describe('color scheme messages', () => {
     expect(isPanelToWorker({ kind: 'cdp/scheme', tabId: 'x', scheme: 'dark' })).toBe(false);
   });
 });
+
+describe('interaction state messages', () => {
+  const target = { elementId: 'e1', selector: 'main > button', group: 'button:md', kind: 'button' };
+  const probe = { ...target, disabled: false, changes: { hover: ['color'], 'focus-visible': [], active: [] } };
+  it('accepts a request for a few elements', () => {
+    expect(isPanelToWorker({ kind: 'cdp/probe-states', tabId: 1, targets: [target] })).toBe(true);
+    expect(isPanelToWorker({ kind: 'cdp/probe-states', tabId: 1, targets: [] })).toBe(true);
+  });
+  it('refuses too many, malformed or oversized targets', () => {
+    expect(isPanelToWorker({ kind: 'cdp/probe-states', tabId: 1, targets: Array.from({ length: 41 }, () => target) })).toBe(false);
+    expect(isPanelToWorker({ kind: 'cdp/probe-states', tabId: 1, targets: [{ ...target, selector: '' }] })).toBe(false);
+    expect(isPanelToWorker({ kind: 'cdp/probe-states', tabId: 1, targets: [{ ...target, selector: 'x'.repeat(2001) }] })).toBe(false);
+    expect(isPanelToWorker({ kind: 'cdp/probe-states', tabId: 1, targets: [{ elementId: 'e' }] })).toBe(false);
+    expect(isPanelToWorker({ kind: 'cdp/probe-states', tabId: 'x', targets: [] })).toBe(false);
+  });
+  it('reads the result the worker sends back', () => {
+    expect(isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [probe], unresolved: 2 } })).toBe(true);
+    expect(isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [{ ...probe, disabled: 'no' }], unresolved: 0 } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [{ ...probe, changes: { hover: [] } }], unresolved: 0 } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [] } })).toBe(false);
+  });
+});

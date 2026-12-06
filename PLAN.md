@@ -769,10 +769,10 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 **Exit:** token findings are labeled with their provenance tier; corpus expanded to 30 sites, with precision targets still met.
 
 ### v0.3 — CDP power features (opt-in `debugger`)
-- **Day-1 spike:** element ↔ CDP node mapping (§7.3) on Chrome and Edge
+- **Day-1 spike:** element ↔ CDP node mapping (§7.3) on Chrome and Edge (by selector, built in Revision 3.15; the isolated-world route is still to do)
 - Session manager with conflict handling (built, Revision 3.13)
 - Multi-viewport audit (built, Revision 3.13)
-- Interaction-state and dark-mode audit (§8.7b) (dark mode built, Revision 3.14; forced states still to do)
+- Interaction-state and dark-mode audit (§8.7b) (dark mode built, Revision 3.14; hover and keyboard focus built, Revision 3.15; contrast per state and the motion and forced-colors checks still to do)
 - Tier 1 matched-style provenance
 - Interactive keyboard check (Tab walk, focus ring, traps, obscured focus, listener inspection)
 - Guarded activation testing on dev origins only
@@ -816,6 +816,16 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.15 (from Revision 3.14)
+1. **Hover and keyboard-focus check, and element-to-node mapping by selector (v0.3, §7.3, §8.7b).** The **Views** tab has a third section, "Hover and keyboard focus". It takes the buttons, inputs and selects the scan grouped (up to 12 per group, 40 in all), and for each reads its computed style at rest, then with the browser made to treat it as hovered, as keyboard-focused (`:focus` and `:focus-visible` together) and as pressed (`:hover` and `:active`, compared with the hovered look), through `CSS.forcePseudoState` and `CSS.getComputedStyleForNode`. The properties compared are colors, background, border colors, outline, shadow, text decoration, opacity, transform and filter.
+   - **Findings** (`src/analyzers/interaction-states.ts`, pure): an element with no visible change under keyboard focus is "likely" (WCAG 2.4.7); an element that does not change on hover while at least 60% of three or more of its group do is "heuristic" and informational. Disabled elements are skipped. These are shown in the section and are **not part of the score**, because they come from a run the person starts and not from the scan, so the scoring and the analysis worker are unchanged.
+   - **Deviation from §7.3: nodes are found by selector, not through the isolated world.** The planned route (execution-context events, `__uilint.lookup`, `DOM.requestNode`) needs event handling in the session manager and is only worth building for what selectors cannot reach. The probe uses `DOM.querySelectorAll` on the member's selector and accepts it only when it matches **exactly one** element in the page's own document; anything else (several matches, none, another frame, a shadow tree, a selector masked by redaction) is counted as "could not be found to try", never guessed. The isolated-world route stays on the list for matched styles (tier 1), which need it.
+   - **Cleanup.** Each forced state is cleared as soon as it has been read, and again in a `finally`. So that a style read right after a state is forced is not a frame of a transition, the probe adds one inspector style sheet (`transition: none !important; animation: none !important`) to the page's frame and empties it at the end; if that cannot be added the probe goes on and can only miss a change, never invent one. An outline that is not drawn (`outline-style: none`) is compared as nothing, because a `:focus-visible { outline: none }` rule leaves a non-zero `outline-offset` behind that would otherwise look like a focus ring. (Both found by the e2e run: the document node carries no frame id, so the frame comes from `Page.getFrameTree`.)
+   - **Sessions.** The manager gained `withSession(tabId, fn)`: it uses the session a sizes or schemes run already has and leaves it open, or opens one for the request and ends it afterwards, also when the request fails. A new pair of messages carries the request (`cdp/probe-states`, at most 40 targets with bounded strings) and the answer (`cdp/states`); failures come back as `cdp/state` (failed) with the same conflict, permission and error kinds. One run at a time across all three sections.
+   - `ComponentCluster` gained an optional `members` list (element id and selector, page frame only, at most 40) so the probe knows what to try; it is not stored in baselines or put in exports.
+   - Tests: the probe against a fake page (what counts as a change, pressed against hovered, disabled, no match or several matches, a refused selector, the transition rule and its removal, cleanup after a failed read, the outline leftovers), the analysis, target choice and caps, message guards, `withSession` (own session, borrowed session, failure, conflict), cluster members, and an e2e run on `interaction-states.html` (three styled buttons, one with hover and focus stripped, one disabled): the right findings, nothing left forced or attached, the page's own transition untouched.
+   - **Not built:** contrast in each state, the `:disabled`-styled variant, the `prefers-reduced-motion` and `forced-colors` smoke checks, and elements in other frames or shadow trees.
 
 ### Revision 3.14 (from Revision 3.13)
 1. **Light and dark audit (v0.3, §8.7b).** The **Sizes** tab became **Views** and has two sections: screen sizes (unchanged) and "Light and dark". The second shows the page with `prefers-color-scheme` light and then dark (`Emulation.setEmulatedMedia`), scans each fully, and compares them with the same table and the same "only in some" list, so text that is readable in one scheme and not the other is listed with where it fails.

@@ -177,8 +177,25 @@ export function createCdpManager(api: DebuggerApi | undefined, hooks: CdpHooks, 
     }
   }
 
+  /**
+   * Runs `fn` with a way to send debugger commands to the tab. Uses the session that is already open (a screen-size or color-scheme
+   * run in progress keeps its own) or opens one for this call and ends it afterwards.
+   */
+  async function withSession<T>(tabId: number, fn: (sendCommand: (method: string, params?: Record<string, unknown>) => Promise<unknown>) => Promise<T>): Promise<T> {
+    const borrowed = sessions.has(tabId);
+    await open(tabId);
+    try {
+      return await fn((method, params) => send(tabId, method, params));
+    } catch (e) {
+      throw e instanceof CdpError ? e : new CdpError('error', `The debugger could not read the page: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      if (!borrowed) await release(tabId);
+    }
+  }
+
   return {
     emulate,
+    withSession,
     setColorScheme,
     release,
     /** Ends every session, for when the panel goes away. */

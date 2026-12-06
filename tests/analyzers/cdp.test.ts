@@ -230,3 +230,39 @@ describe('color schemes', () => {
     await expect(m.setColorScheme(7, 'dark')).rejects.toMatchObject({ failure: 'conflict' });
   });
 });
+
+describe('borrowing a session for one request', () => {
+  it('opens a session, runs the request, and ends the session', async () => {
+    const f = fake();
+    const m = createCdpManager(f.api, hooks(), fakeTimers());
+    const seen = await m.withSession(7, async (send) => {
+      await send('DOM.enable');
+      return 'ok';
+    });
+    expect(seen).toBe('ok');
+    expect(f.log).toEqual(['attach 7', 'DOM.enable', 'detach 7']);
+    expect(m.isOpen(7)).toBe(false);
+  });
+  it('ends the session even when the request fails, naming the failure', async () => {
+    const f = fake();
+    const m = createCdpManager(f.api, hooks(), fakeTimers());
+    await expect(m.withSession(7, async () => Promise.reject(new Error('nope')))).rejects.toMatchObject({ failure: 'error' });
+    expect(f.log.at(-1)).toBe('detach 7');
+    expect(m.isOpen(7)).toBe(false);
+  });
+  it('uses the session a run already has, and leaves it open for that run', async () => {
+    const f = fake();
+    const m = createCdpManager(f.api, hooks(), fakeTimers());
+    await m.emulate(7, MOBILE);
+    await m.withSession(7, async (send) => void (await send('DOM.enable')));
+    expect(f.log.filter((l) => l.startsWith('attach'))).toHaveLength(1);
+    expect(m.isOpen(7)).toBe(true);
+    expect(f.log).not.toContain('detach 7');
+  });
+  it('reports a conflict from another debugger without leaving anything behind', async () => {
+    const f = fake({ attach: () => new Error('Another debugger is already attached to the tab') });
+    const m = createCdpManager(f.api, hooks(), fakeTimers());
+    await expect(m.withSession(7, async () => 1)).rejects.toMatchObject({ failure: 'conflict' });
+    expect(m.isOpen(7)).toBe(false);
+  });
+});

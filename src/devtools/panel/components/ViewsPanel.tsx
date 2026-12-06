@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import { compareSizes } from '../../../analyzers/viewport-compare';
 import { VIEWPORT_PRESETS } from '../../../types/viewport';
+import { pickStateTargets } from '../../../analyzers/interaction-states';
+import type { ComponentCluster } from '../../../types/audit';
+import type { StateTarget } from '../../../types/states';
 import { schemeStore, viewportStore, type EmulationStore } from '../stores/emulation-store';
+import { statesStore } from '../stores/states-store';
 import { btnPrimary, InfoIcon, SectionTitle } from './ui';
 
 const TONE: Record<string, string> = { critical: 'text-err', warning: 'text-warn', info: 'text-fg-2' };
@@ -94,17 +98,67 @@ function Section({ store, name, title, intro, start, onRun, busy, columnTitle, f
   );
 }
 
+function StatesSection({ onRun, clusters, busy }: { onRun: (targets: StateTarget[]) => void; clusters: readonly ComponentCluster[]; busy: boolean }) {
+  const run = useSyncExternalStore(statesStore.subscribe, statesStore.getState);
+  const running = run.status === 'running';
+  const a = run.analysis;
+  return (
+    <div className="space-y-3" data-testid="states-section">
+      <div className="space-y-2">
+        <SectionTitle>Hover and keyboard focus</SectionTitle>
+        <p className="flex items-start gap-1.5 text-sm text-fg-2">
+          <InfoIcon size={14} className="mt-0.5 shrink-0" />
+          <span>Makes the browser treat the buttons, inputs and selects found by the scan as hovered, keyboard-focused and pressed, one at a time, and checks whether they look different. It uses the same debugger permission as the checks above and leaves the page as it was. Elements inside other frames or shadow trees are not covered.</span>
+        </p>
+        <button type="button" className={btnPrimary} disabled={running || busy} onClick={() => onRun(pickStateTargets(clusters))} data-testid="states-run">
+          {running ? 'Trying…' : a ? 'Run again' : 'Check hover and focus'}
+        </button>
+        {run.failure && (
+          <p role="alert" className="rounded-lg border border-err-line bg-err-bg px-3 py-2 text-sm text-err" data-testid="states-failure" data-kind={run.failure.kind}>
+            {run.failure.message}
+          </p>
+        )}
+      </div>
+      {a && (
+        <div className="space-y-2" data-testid="states-results">
+          <p className="text-sm" data-testid="states-summary">
+            {a.summary.checked} element{a.summary.checked === 1 ? '' : 's'} tried: {a.summary.withFocusIndicator} show keyboard focus, {a.summary.withHoverChange} change on hover, {a.summary.withPressedChange} change when pressed.
+            {a.summary.unresolved > 0 && ` ${a.summary.unresolved} could not be found to try.`}
+          </p>
+          {a.findings.length === 0 ? (
+            <p className="text-xs text-fg-2">Nothing stood out.</p>
+          ) : (
+            <ul className="flex flex-col gap-2 text-sm">
+              {a.findings.map((f) => (
+                <li key={f.id} className="flex flex-col gap-0.5" data-testid="state-finding" data-kind={f.kind} data-selector={f.selector}>
+                  <span className={TONE[f.severity]}>{f.title}</span>
+                  <code className="break-all text-xs text-fg-2">{f.selector}</code>
+                  <span className="text-xs text-fg-2">{f.fix}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-fg-2">Read from the page's computed styles, not from how it looks on screen. These are not part of the score.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   onRunViewports: () => void;
   onRunSchemes: () => void;
+  onRunStates: (targets: StateTarget[]) => void;
+  clusters: readonly ComponentCluster[];
   /** A scan is going on already. */
   scanning: boolean;
 }
 
 /** The same page under other conditions, through the opt-in debugger permission: other screen sizes, and the light and dark color schemes. */
-export function ViewsPanel({ onRunViewports, onRunSchemes, scanning }: Props) {
+export function ViewsPanel({ onRunViewports, onRunSchemes, onRunStates, clusters, scanning }: Props) {
   const sizes = useSyncExternalStore(viewportStore.subscribe, viewportStore.getState);
   const schemes = useSyncExternalStore(schemeStore.subscribe, schemeStore.getState);
+  const states = useSyncExternalStore(statesStore.subscribe, statesStore.getState);
   const other = (r: { status: string }) => r.status === 'running';
   return (
     <div className="space-y-6" data-testid="views-panel">
@@ -115,7 +169,7 @@ export function ViewsPanel({ onRunViewports, onRunSchemes, scanning }: Props) {
         intro={`Shows this page at ${VIEWPORT_PRESETS.map((p) => p.label).join(', ')} and scans each. It uses the browser's debugger, so Chrome asks for permission once and shows “started debugging this browser” while it runs. The page is put back afterwards. If you have DevTools device mode on, turn it off first: ending the run clears it.`}
         start="Scan at other sizes"
         onRun={onRunViewports}
-        busy={scanning || other(schemes)}
+        busy={scanning || other(schemes) || other(states)}
         columnTitle="Size"
         footnote="Each size was scanned fully, with the accessibility checks. The report above is the page at its real size."
       />
@@ -126,10 +180,11 @@ export function ViewsPanel({ onRunViewports, onRunSchemes, scanning }: Props) {
         intro="Shows this page with a light and then a dark color scheme preferred, and scans each, so text that is readable in one and not the other shows up. It uses the same debugger permission and bar as screen sizes, and the page's own setting is put back afterwards. Pages that do not change with the color scheme will give the same result twice."
         start="Scan light and dark"
         onRun={onRunSchemes}
-        busy={scanning || other(sizes)}
+        busy={scanning || other(sizes) || other(states)}
         columnTitle="Scheme"
         footnote="Each scheme was scanned fully, with the accessibility checks. The report above is the page as your browser shows it."
       />
+      <StatesSection onRun={onRunStates} clusters={clusters} busy={scanning || other(sizes) || other(schemes)} />
     </div>
   );
 }

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>interaction states</title>
+<style>
+  body { margin: 0; padding: 24px; font: 16px/1.5 sans-serif; background: #ffffff; color: #111111; }
+  .b { font: 500 14px/1 sans-serif; padding: 10px 16px; border: 0; border-radius: 6px; background: #2563eb; color: #ffffff; margin: 0 8px 8px 0; transition: background-color 0.4s; }
+  .b:hover { background: #1d4ed8; }
+  .b:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+  /* This one has been stripped of both: nothing shows for the keyboard, nothing for the pointer. */
+  .b.bare:hover { background: #2563eb; }
+  .b.bare:focus-visible { outline: none; }
+</style></head>
+<body><main>
+  <h1>Interaction states</h1>
+  <button class="b" id="one">Save</button>
+  <button class="b" id="two">Send</button>
+  <button class="b" id="three">Open</button>
+  <button class="b bare" id="bare">Close</button>
+  <button class="b bare" id="off" disabled>Locked</button>
+</main></body>
+</html>
