@@ -1,6 +1,7 @@
 // PLAN §5.1: typed discriminated union, validated at runtime. Unknown messages are dropped.
 import type { AxeMeta, AxeRuleSlice } from './a11y';
 import type { ElementSnapshot, FrameMeta } from './snapshot';
+import { MAX_TABBABLE, MAX_WALK_STOPS, type KeyboardWalk } from './keyboard';
 import { MAX_PROBE_TARGETS, PROBE_STATES, type StateProbeResult, type StateTarget } from './states';
 import { COLOR_SCHEMES, MAX_VIEWPORT, MIN_VIEWPORT, type CdpFailure, type CdpState, type ColorScheme, type ViewportPreset } from './viewport';
 
@@ -42,6 +43,8 @@ export type PanelToWorker =
   | { kind: 'cdp/scheme'; tabId: number; scheme: ColorScheme }
   /** Look at how these elements change when hovered, keyboard-focused and pressed (PLAN §8.7c). Answered with `cdp/states`. */
   | { kind: 'cdp/probe-states'; tabId: number; targets: StateTarget[] }
+  /** Press Tab through the page and record where focus goes (PLAN §8.6). Answered with `cdp/keyboard`. */
+  | { kind: 'cdp/walk-keyboard'; tabId: number }
   | { kind: 'cdp/release'; tabId: number };
 
 export type WorkerToPanel =
@@ -52,7 +55,8 @@ export type WorkerToPanel =
   | { kind: 'axe/chunk'; requestId: string; frameId: number; rules: AxeRuleSlice[]; done: boolean; meta?: AxeMeta; error?: string }
   | { kind: 'error'; message: string; requestId?: string }
   | { kind: 'cdp/state'; tabId: number; state: CdpState; presetId?: string; failure?: CdpFailure; message?: string }
-  | { kind: 'cdp/states'; tabId: number; result: StateProbeResult };
+  | { kind: 'cdp/states'; tabId: number; result: StateProbeResult }
+  | { kind: 'cdp/keyboard'; tabId: number; result: KeyboardWalk };
 
 export type WorkerToContent =
   | ({ kind: 'scan/request'; requestId: string } & PhaseInfo)
@@ -164,6 +168,26 @@ function isStateProbeResult(v: unknown): v is StateProbeResult {
   return isRecord(v) && isNum(v.unresolved) && Array.isArray(v.probes) && v.probes.length <= MAX_PROBE_TARGETS && v.probes.every(isStateProbe);
 }
 
+const WALK_ENDS = new Set(['cycle', 'left-page', 'stuck', 'limit']);
+
+function isKeyStop(v: unknown): boolean {
+  if (!isRecord(v)) return false;
+  const r = v.rect;
+  return (
+    isNum(v.index) && isStr(v.tag) && v.tag.length <= 40 && (v.role === null || (isStr(v.role) && v.role.length <= 40)) && isStr(v.label) && v.label.length <= 200 && isStr(v.path) && v.path.length <= 600 &&
+    (v.tabindex === null || isNum(v.tabindex)) && isRecord(r) && isNum(r.x) && isNum(r.y) && isNum(r.width) && isNum(r.height) &&
+    isBool(v.hidden) && isBool(v.offscreen) && isNum(v.coveredPoints) && isNum(v.sampledPoints) && isBool(v.inFrame)
+  );
+}
+
+function isKeyboardWalk(v: unknown): v is KeyboardWalk {
+  return (
+    isRecord(v) && isStr(v.ended) && WALK_ENDS.has(v.ended) && isBool(v.modalOpen) &&
+    Array.isArray(v.stops) && v.stops.length <= MAX_WALK_STOPS && v.stops.every(isKeyStop) &&
+    Array.isArray(v.tabbable) && v.tabbable.length <= MAX_TABBABLE && v.tabbable.every((p) => isStr(p) && p.length <= 600)
+  );
+}
+
 function isPhaseInfo(v: Record<string, unknown>): boolean {
   return (v.phase === undefined || v.phase === 'viewport' || v.phase === 'rest') && (v.sessionId === undefined || (isStr(v.sessionId) && v.sessionId.length <= 100));
 }
@@ -189,6 +213,7 @@ export function isPanelToWorker(v: unknown): v is PanelToWorker {
       return isNum(v.tabId) && COLOR_SCHEMES.includes(v.scheme as ColorScheme);
     case 'cdp/probe-states':
       return isNum(v.tabId) && Array.isArray(v.targets) && v.targets.length <= MAX_PROBE_TARGETS && v.targets.every(isStateTarget);
+    case 'cdp/walk-keyboard':
     case 'cdp/release':
       return isNum(v.tabId);
     default:
@@ -220,6 +245,8 @@ export function isWorkerToPanel(v: unknown): v is WorkerToPanel {
       );
     case 'cdp/states':
       return isNum(v.tabId) && isStateProbeResult(v.result);
+    case 'cdp/keyboard':
+      return isNum(v.tabId) && isKeyboardWalk(v.result);
     default:
       return false;
   }
@@ -256,5 +283,5 @@ export function isContentToWorker(v: unknown): v is ContentToWorker {
 }
 
 export const MESSAGE_KINDS: readonly Kind[] = [
-  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state', 'cdp/probe-states', 'cdp/states',
+  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state', 'cdp/probe-states', 'cdp/states', 'cdp/walk-keyboard', 'cdp/keyboard',
 ];

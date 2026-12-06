@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>keyboard walk</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; background: #fff; color: #111; }
+  a, button { font: inherit; padding: 6px 10px; margin: 4px; display: inline-block; }
+  .skip { position: absolute; left: -9999px; top: 0; }   /* focusable, and never on screen */
+  .spacer { height: 1500px; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; height: 90px; background: #222; color: #fff; padding: 16px; box-sizing: border-box; }
+</style></head>
+<body>
+  <a class="skip" id="offscreen" href="#main">Skip to content</a>
+  <nav><a id="home" href="#home">Home</a> <button id="one" type="button">One</button> <button id="two" type="button">Two</button></nav>
+  <main id="main"><h1>Keyboard walk</h1><div class="spacer"></div><a id="deep" href="#deep">Deep link</a></main>
+  <div class="bar">Cookie notice that sits on top of the page</div>
+  <script>
+    // A widget that sends focus on: the second button is never the place focus rests.
+    document.getElementById('two').addEventListener('focus', () => document.getElementById('deep').focus());
+  </script>
+</body>
+</html>

@@ -12,6 +12,7 @@ import { overlayStore } from './stores/overlay-store';
 import { reviewStore } from './stores/review-store';
 import { scanStore } from './stores/scan-store';
 import { baselineStore } from './stores/baseline-store';
+import { keyboardStore } from './stores/keyboard-store';
 import { statesStore } from './stores/states-store';
 import type { StateTarget } from '../../types/states';
 import { schemeSteps, schemeStore, viewportSteps, viewportStore, type EmulationStore, type EmulationStep } from './stores/emulation-store';
@@ -84,11 +85,14 @@ export function App() {
   );
   const runStates = useCallback(
     (targets: StateTarget[]) => {
-      void statesStore.run({ tabId: tabIdRef.current, send, requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }), targets });
+      void statesStore.run({ tabId: tabIdRef.current, send, requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }), input: targets });
     },
     [send],
   );
-  const runViews = useMemo(() => ({ sizes: () => runEmulation(viewportStore, viewportSteps), schemes: () => runEmulation(schemeStore, schemeSteps), states: runStates }), [runEmulation, runStates]);
+  const runKeyboard = useCallback(() => {
+    void keyboardStore.run({ tabId: tabIdRef.current, send, requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }), input: null });
+  }, [send]);
+  const runViews = useMemo(() => ({ sizes: () => runEmulation(viewportStore, viewportSteps), schemes: () => runEmulation(schemeStore, schemeSteps), states: runStates, keyboard: runKeyboard }), [runEmulation, runStates, runKeyboard]);
 
   useEffect(() => {
     startScanRef.current = startScan;
@@ -127,9 +131,13 @@ export function App() {
           viewportStore.onCdpState(raw);
           schemeStore.onCdpState(raw);
           statesStore.onMessage(raw);
+          keyboardStore.onMessage(raw);
           break;
         case 'cdp/states':
           statesStore.onMessage(raw);
+          break;
+        case 'cdp/keyboard':
+          keyboardStore.onMessage(raw);
           break;
         case 'scan/chunk':
           scanStore.onChunk(raw);
@@ -162,6 +170,7 @@ export function App() {
       scanStore.reset();
       schemeStore.reset();
       statesStore.reset();
+      keyboardStore.reset();
       viewportStore.reset(); // stops a run of either kind that was in progress; it puts the old page back by itself
       overlayStore.bind((m) => port.postMessage(m), next.tabId);
       tabIdRef.current = next.tabId;

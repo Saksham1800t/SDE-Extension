@@ -121,3 +121,20 @@ describe('interaction state messages', () => {
     expect(isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [] } })).toBe(false);
   });
 });
+
+describe('keyboard walk messages', () => {
+  const stop = { index: 0, tag: 'a', role: null, label: 'Home', path: 'a:nth-child(1)', tabindex: null, rect: { x: 0, y: 0, width: 10, height: 10 }, hidden: false, offscreen: false, coveredPoints: 0, sampledPoints: 5, inFrame: false };
+  const walk = { stops: [stop], ended: 'cycle', tabbable: ['a:nth-child(1)'], modalOpen: false };
+  it('accepts a request that carries only the tab', () => {
+    expect(isPanelToWorker({ kind: 'cdp/walk-keyboard', tabId: 1 })).toBe(true);
+    expect(isPanelToWorker({ kind: 'cdp/walk-keyboard' })).toBe(false);
+  });
+  it('reads the walk the worker sends back', () => {
+    expect(isWorkerToPanel({ kind: 'cdp/keyboard', tabId: 1, result: walk })).toBe(true);
+    expect(isWorkerToPanel({ kind: 'cdp/keyboard', tabId: 1, result: { ...walk, ended: 'sideways' } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/keyboard', tabId: 1, result: { ...walk, stops: [{ ...stop, hidden: 'no' }] } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/keyboard', tabId: 1, result: { ...walk, stops: Array.from({ length: 151 }, () => stop) } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/keyboard', tabId: 1, result: { ...walk, tabbable: [1] } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/keyboard', tabId: 1, result: { ...walk, stops: [{ ...stop, path: 'x'.repeat(601) }] } })).toBe(false);
+  });
+});

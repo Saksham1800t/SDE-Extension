@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>keyboard trap</title>
+<style>body { margin: 0; padding: 16px; font: 16px/1.5 sans-serif; } a, textarea { margin: 6px; }</style></head>
+<body>
+  <a id="first" href="#first">First link</a>
+  <textarea id="editor" aria-label="Notes" rows="3" cols="30"></textarea>
+  <a id="after" href="#after">Never reached</a>
+  <script>
+    // An editor that keeps Tab for itself and offers no other way out.
+    document.getElementById('editor').addEventListener('keydown', (e) => { if (e.key === 'Tab') e.preventDefault(); });
+  </script>
+</body>
+</html>

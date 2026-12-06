@@ -36,7 +36,7 @@ function Banner({ tone, icon, children, testId }: { tone: 'accent' | 'warn' | 'o
 }
 
 /** Renders whatever the analysis worker has so far; partial results are labelled, never hidden. */
-export function HealthReportView({ scan, onIncludeFrame, onRunViews }: { scan: ScanState; onIncludeFrame?: (origin: string) => Promise<boolean>; onRunViews?: { sizes: () => void; schemes: () => void; states: (targets: StateTarget[]) => void } }) {
+export function HealthReportView({ scan, onIncludeFrame, onRunViews }: { scan: ScanState; onIncludeFrame?: (origin: string) => Promise<boolean>; onRunViews?: { sizes: () => void; schemes: () => void; states: (targets: StateTarget[]) => void; keyboard: () => void } }) {
   const [tab, setTab] = useState<Tab>('health');
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const { status, result, scannedElements, error, axe } = scan;
@@ -179,7 +179,7 @@ export function HealthReportView({ scan, onIncludeFrame, onRunViews }: { scan: S
             {tab === 'issues' && <IssueList mode="issues" issues={failing} onCopyPrompt={reviewPrompt} {...(a11yRunning ? { pendingNote: 'Accessibility checks are still running.' } : viewportOnly ? { pendingNote: 'Only what is on screen has been scanned so far.' } : {})} />}
             {tab === 'review' && <IssueList mode="review" issues={report.needsReview} />}
             {tab === 'components' && <ComponentReport clusters={report.clusters} onCopyCluster={reviewCluster} />}
-            {tab === 'views' && onRunViews && <ViewsPanel onRunViewports={onRunViews.sizes} onRunSchemes={onRunViews.schemes} onRunStates={onRunViews.states} clusters={report.clusters} scanning={status === 'scanning'} />}
+            {tab === 'views' && onRunViews && <ViewsPanel onRunViewports={onRunViews.sizes} onRunSchemes={onRunViews.schemes} onRunStates={onRunViews.states} onRunKeyboard={onRunViews.keyboard} clusters={report.clusters} scanning={status === 'scanning'} />}
             {tab === 'baseline' && <BaselinePanel report={report} complete={complete} />}
           </div>
         )}
