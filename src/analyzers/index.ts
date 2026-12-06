@@ -86,7 +86,7 @@ export function analyze(frames: readonly FrameSnapshot[], partial: boolean, opts
   const collectMs = opts.collectMs ?? 0;
 
   const report: AuditReport = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     url: top?.url ?? '',
     viewport: { label: viewportLabel(top?.viewport.width ?? 0), width: top?.viewport.width ?? 0, height: top?.viewport.height ?? 0, emulated: false },
     timestamp: now(),

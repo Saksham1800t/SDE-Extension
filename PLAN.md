@@ -334,7 +334,7 @@ export interface ComponentCluster {
 }
 
 export interface AuditReport {
-  schemaVersion: 2;
+  schemaVersion: 3;
   url: string;                      // Query string and fragment stripped
   viewport: { label: 'mobile' | 'tablet' | 'desktop' | 'custom'; width: number; height: number; emulated: boolean };
   timestamp: number;
@@ -668,11 +668,11 @@ A full scan of a very large page cannot meet the budgets of §3 (measured in §3
 
 ```
 penalty(issue) = base[severity] × confidenceMult[confidence] × (1 + log2(occurrenceCount))
-                 capped at ruleCap per ruleId
+                 capped at ruleCap[severity] per ruleId (a rule uses the highest severity among its issues)
 
 base           = { critical: 25, warning: 8, info: 2 }
 confidenceMult = { definite: 1.0, likely: 0.6, heuristic: 0.3 }
-ruleCap        = 30
+ruleCap        = { critical: 30, warning: 15, info: 6 }
 needs-review   → 0 (never scored)
 ```
 
@@ -815,6 +815,9 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.5 (from Revision 3.4)
+1. **Rule caps by severity (§12.1).** `ruleCap` was one 30-point cap for every rule, so a rule that only warns (27 links whose accessible name differs from their visible text) cost as much as a critical failure, and an informational rule (22 duplicate ids) took 11 points. The cap is now 30 / 15 / 6 for critical / warning / info, by the highest severity among the rule's issues. Critical caps on the final score (§12.2) are unchanged. Calibration changed, so `schemaVersion` bumps and baselines will show a recalibration notice.
 
 ### Revision 3.4 (from Revision 3.3)
 1. **Typography and spacing checks (§8.8).** Font families, body line-height, off-scale font sizes, off-grid spacing and rarely used radii. The font-size scale rule measured 0% precision on corpus v1 (it flagged the clean design-system page), so it ships muted (§8.9 rule: below the tier target means cut or muted).

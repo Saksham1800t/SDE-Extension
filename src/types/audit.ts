@@ -71,7 +71,7 @@ export interface CategoryScore {
 }
 
 export interface AuditReport {
-  schemaVersion: 2;
+  schemaVersion: 3;
   url: string; // Query string and fragment stripped
   viewport: { label: 'mobile' | 'tablet' | 'desktop' | 'custom'; width: number; height: number; emulated: boolean };
   timestamp: number;

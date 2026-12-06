@@ -23,7 +23,7 @@ describe('analyze: report assembly', () => {
     expect(report.categoryScores['layout-responsive'].score).toBe(100);
     expect(report.categoryScores.accessibility.score).toBeNull();
     expect(report.categoryScores['component-consistency'].score).toBeNull();
-    expect(report.schemaVersion).toBe(2);
+    expect(report.schemaVersion).toBe(3);
     expect(report.criticalIssues).toEqual([]);
   });
 

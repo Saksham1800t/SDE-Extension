@@ -123,7 +123,8 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
 export interface ScoringConfig {
   base: Record<Severity, number>;
   confidenceMult: Record<Confidence, number>;
-  ruleCap: number;
+  /** The most one rule can take off its category, by the highest severity among its issues. A warning cannot cost as much as a critical failure. */
+  ruleCap: Record<Severity, number>;
   weights: Record<RuleCategory, number>;
   criticalCaps: {
     enabled: boolean;
@@ -135,7 +136,7 @@ export interface ScoringConfig {
 export const DEFAULT_SCORING_CONFIG: ScoringConfig = {
   base: { critical: 25, warning: 8, info: 2 },
   confidenceMult: { definite: 1.0, likely: 0.6, heuristic: 0.3 },
-  ruleCap: 30,
+  ruleCap: { critical: 30, warning: 15, info: 6 },
   weights: {
     accessibility: 0.3,
     'layout-responsive': 0.2,

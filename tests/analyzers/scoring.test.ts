@@ -39,7 +39,7 @@ describe('penalty = base x confidenceMult x (1 + log2(n))', () => {
   });
 });
 
-describe('rule cap (30 per ruleId)', () => {
+describe('rule cap (30 critical, 15 warning, 6 info, per ruleId)', () => {
   it('caps the summed penalty of one rule', () => {
     const r = score([issue({ severity: 'critical', occurrenceCount: 8 })]); // 25 x 4 = 100 -> 30
     expect(r.categoryScores['layout-responsive'].deductions).toBe(30);
@@ -52,6 +52,15 @@ describe('rule cap (30 per ruleId)', () => {
   it('does not cap across different rules', () => {
     const r = score([issue({ ruleId: 'r/1', severity: 'critical' }), issue({ ruleId: 'r/2', severity: 'critical' })]);
     expect(r.categoryScores['layout-responsive'].deductions).toBe(50);
+  });
+  it('caps a warning rule lower than a critical one', () => {
+    const r = score([issue({ severity: 'warning', occurrenceCount: 27 })]); // 8 x 5.75 = 46 -> 15
+    expect(r.categoryScores['layout-responsive'].deductions).toBe(15);
+    expect(score([issue({ severity: 'info', occurrenceCount: 22 })]).categoryScores['layout-responsive'].deductions).toBe(6); // 2 x 5.46 = 10.9 -> 6
+  });
+  it('caps a rule by the highest severity among its issues', () => {
+    const r = score([issue({ ruleId: 'r/x', severity: 'warning', occurrenceCount: 27 }), issue({ ruleId: 'r/x', severity: 'critical', occurrenceCount: 1 })]); // 46 + 25 -> 30
+    expect(r.categoryScores['layout-responsive'].deductions).toBe(30);
   });
   it('leaves penalties under the cap untouched', () => {
     expect(score([issue()]).categoryScores['layout-responsive'].deductions).toBe(8);
@@ -175,6 +184,11 @@ describe('issue impact text', () => {
     const [i] = score([issue({ severity: 'critical', occurrenceCount: 8 })]).issues;
     expect(i!.explanation).toContain('−30 points in layout-responsive');
     expect(i!.explanation).toContain('capped at 30 points');
+  });
+  it('names the cap that matches the severity of the rule', () => {
+    const [i] = score([issue({ severity: 'warning', occurrenceCount: 27 })]).issues;
+    expect(i!.explanation).toContain('−15 points in layout-responsive');
+    expect(i!.explanation).toContain('capped at 15 points');
   });
   it('says needs-review issues are not scored and does not mutate the input', () => {
     const input = issue({ outcome: 'needs-review' });

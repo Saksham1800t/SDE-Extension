@@ -37,14 +37,20 @@ interface Cap {
 export function computeScore(input: ScoringInput, cfg: ScoringConfig = DEFAULT_SCORING_CONFIG): ScoringResult {
   const { issues } = input;
 
-  // 1. Per-rule penalty, capped at ruleCap. Several issues of one rule share the cap proportionally.
+  // 1. Per-rule penalty, capped at ruleCap[severity]. A rule is capped by the highest severity among its issues, and
+  //    several issues of one rule share that cap proportionally.
   const rawByRule = new Map<string, number>();
-  for (const i of issues) rawByRule.set(i.ruleId, (rawByRule.get(i.ruleId) ?? 0) + penaltyOf(i, cfg));
+  const capByRule = new Map<string, number>();
+  for (const i of issues) {
+    rawByRule.set(i.ruleId, (rawByRule.get(i.ruleId) ?? 0) + penaltyOf(i, cfg));
+    if (i.outcome === 'fail') capByRule.set(i.ruleId, Math.max(capByRule.get(i.ruleId) ?? 0, cfg.ruleCap[i.severity]));
+  }
+  const capOf = (ruleId: string): number => capByRule.get(ruleId) ?? cfg.ruleCap.critical;
   const capFactor = (ruleId: string): number => {
     const raw = rawByRule.get(ruleId) ?? 0;
-    return raw > cfg.ruleCap ? cfg.ruleCap / raw : 1;
+    return raw > capOf(ruleId) ? capOf(ruleId) / raw : 1;
   };
-  const cappedByRule = new Map([...rawByRule].map(([id, raw]) => [id, Math.min(raw, cfg.ruleCap)] as const));
+  const cappedByRule = new Map([...rawByRule].map(([id, raw]) => [id, Math.min(raw, capOf(id))] as const));
 
   // 2. Category deductions and applicability.
   const failedRules: Record<RuleCategory, Set<string>> = Object.fromEntries(RULE_CATEGORIES.map((c) => [c, new Set<string>()])) as Record<RuleCategory, Set<string>>;
@@ -113,7 +119,7 @@ export function computeScore(input: ScoringInput, cfg: ScoringConfig = DEFAULT_S
     const cat = categoryScores[i.category];
     const inCategory = penaltyOf(i, cfg) * capFactor(i.ruleId);
     const overall = inCategory * cat.effectiveWeight;
-    const capped = capFactor(i.ruleId) < 1 ? ` (this rule is capped at ${cfg.ruleCap} points)` : '';
+    const capped = capFactor(i.ruleId) < 1 ? ` (this rule is capped at ${capOf(i.ruleId)} points)` : '';
     return { ...i, explanation: `${i.explanation} Score impact: ${signed(inCategory)} points in ${i.category}, about ${signed(overall)} overall${capped}.` };
   });
 
