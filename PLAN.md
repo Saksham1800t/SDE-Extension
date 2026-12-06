@@ -109,7 +109,7 @@ Findings behind the misses:
 
 ### Eval corpus status (PLAN §13.3)
 
-`tests/eval/corpus/` holds **19 synthetic pages** (marketing, dashboard, e-commerce, docs, blog, auth form, pricing, AI-generated landing, portfolio, news, mobile, settings form, web components, embeds, a clean design-system page, a card and badge gallery, a kanban board, and two pages scanned with a design-token set, one with seeded token defects and one clean) authored with a known ground truth and labelled by **one reviewer**. That is a regression suite, **not** the §13.3 corpus: it has no real sites and no second reviewer, so its precision figures say nothing about real-world precision.
+`tests/eval/corpus/` holds **20 synthetic pages** (marketing, dashboard, e-commerce, docs, blog, auth form, pricing, AI-generated landing, portfolio, news, mobile, settings form, web components, embeds, a clean design-system page, a card and badge gallery, a kanban board, two pages scanned with a design-token set, one with seeded token defects and one clean, and a page of custom widgets for the keyboard rules) authored with a known ground truth and labelled by **one reviewer**. That is a regression suite, **not** the §13.3 corpus: it has no real sites and no second reviewer, so its precision figures say nothing about real-world precision.
 
 Result at 19 sites (Revision 3.10): 37 findings, 1 false positive, 28 of 30 seeded defects found (93.3%), gate PASS; the new rules' figures are in Revision 3.10. Result at step 15 (the first 15 sites): 21 findings, 0 false positives (definite 12/12, likely 8/8, heuristic 1/1), 21 of 23 seeded defects found (91.3%). The two misses are placeholder-only inputs: axe-core accepts a placeholder as an accessible name and SDE-Deslop inherits that. Bait pages (a wide banner inside its own scroller, a gradient headline, a clean design system) produced no failing findings. The §13.3 release gate on real sites is **not met** because it has not been run.
 
@@ -503,7 +503,7 @@ The rule "hardcoded color where a token exists" fires **only** at tier 1 or 2. A
 
 ### 8.6 Keyboard (`keyboard.ts`)
 
-**Static pass (no permissions):**
+**Static pass (no permissions; built, Revision 3.17):**
 - Clickable non-semantic elements with `cursor: pointer` plus a role-less `div`/`span` and no tabindex → `likely`. Click listeners can't be seen without CDP.
 - Positive `tabindex` → `definite`.
 - `role=button` without tabindex → `definite`.
@@ -764,7 +764,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - Settings: rule toggles and thresholds (built, Revision 3.4); caps and debounce still to do
 - Cross-origin frame grants (built, Revision 3.9)
 - APCA advisory, if the license is cleared: **not cleared, not built** (Revision 3.10)
-- Eval corpus: 19 of the 30 sites (Revision 3.10), with a token set per page where the page has one
+- Eval corpus: 20 of the 30 sites (Revision 3.10, and the custom-widgets page in Revision 3.17), with a token set per page where the page has one
 
 **Exit:** token findings are labeled with their provenance tier; corpus expanded to 30 sites, with precision targets still met.
 
@@ -816,6 +816,16 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.17 (from Revision 3.16)
+1. **Static keyboard rules (§8.6, static pass; no permission).** Two rules read the scan alone and count in the accessibility category; the keyboard walk in the Views tab stays the opt-in way to see what only key presses show.
+   - `keyboard/role-not-focusable` (**definite**, warning): an element that is not a native control (a, button, input, select, textarea, summary and similar) has the role of a button, link, checkbox or switch and no tabindex at all, so Tab skips it (WCAG 2.1.1). A tabindex of -1 counts as a decision (a roving tabindex) and is not reported; items of menus, tabs and listboxes are not judged for the same reason.
+   - `keyboard/clickable-not-focusable` (**likely**, warning): a plain container (div, span, li, img, svg, i, p) at least 8px each way shows the pointer cursor with no role and no tabindex. It is **not** reported when the parent shows the pointer too (the cursor is inherited, so the parent asked for it), when it sits inside something that is a tab stop or has a role of an action, or when something focusable is inside it (a card whose link carries the click). A click handler cannot be seen from the scan, so the text says that if it does nothing this can be ignored.
+   - **Positive tabindex is left to axe-core.** §8.6 listed it as a static rule, but axe-core's `tabindex` rule already reports it, so a second rule would count it twice. The eval run showed this before the duplicate shipped.
+   - Applicable checks: each rule counts as checked when the page had something for it to look at (a custom control with a role, or an element showing the pointer cursor), so a page with neither is not scored on them. The rules are in the settings list under "Keyboard" and can be switched off.
+   - **Baselines:** reports taken before this change have no keyboard findings, so the first comparison after it shows any that now appear as new. The schema is unchanged, so this is not treated as a recalibration.
+   - **Corpus:** a 20th synthetic page, `custom-widgets`, has a focusable custom button, a native button and a card with a link in it (none may be reported) and three seeded defects (a role=button div without tabindex, a pointer-cursor tile, a tabindex of 3 that axe reports). Result at 20 sites: 40 findings, still 1 false positive, gate PASS. The other 19 pages produced no keyboard findings. Same caveat as before: single reviewer, synthetic, written by the same person as the rules.
+   - Tests: the rules on constructed elements (each case above, native controls, inherited cursor, invisible and tiny elements, frames with the same element ids) and the eval page.
 
 ### Revision 3.16 (from Revision 3.15)
 1. **Keyboard walk (v0.3, §8.6 CDP pass, steps 1, 3 and 4).** A fourth section in the **Views** tab, "Keyboard walk", presses Tab through the page with real key events (`Input.dispatchKeyEvent`, `rawKeyDown` then `keyUp`, with `Emulation.setFocusEmulationEnabled` so the page counts as focused) and after each press reads where focus is with a fixed script. It records up to 150 stops and ends when focus has gone all the way round (`cycle`), left the page twice (`left-page`), stopped moving (`stuck`) or hit the cap (`limit`). The first time focus leaves the page the walk presses once more, which comes back in at the top, so a page where something already had focus is still walked from its first element.

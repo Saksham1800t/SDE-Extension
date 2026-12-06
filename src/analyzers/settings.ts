@@ -48,6 +48,8 @@ export const RULE_CATALOG: readonly RuleInfo[] = [
   { id: 'layout/clipped-text', label: 'Text is cut off without an ellipsis', group: 'Layout' },
   { id: 'layout/nested-scroll', label: 'Scrolling area inside a scrolling area', group: 'Layout' },
   { id: 'layout/fixed-obstruction', label: 'Fixed bar covers too much of a small screen', group: 'Layout' },
+  { id: 'keyboard/role-not-focusable', label: 'A button-like element cannot be reached with Tab', group: 'Keyboard' },
+  { id: 'keyboard/clickable-not-focusable', label: 'Something that looks clickable cannot be reached with Tab', group: 'Keyboard' },
   ...STYLE_PROPS.map(([p, l]): RuleInfo => ({ id: `component/outlier-${p}`, label: `A button or input has a different ${l}`, group: 'Components' })),
   { id: 'component/outlier-multiple', label: 'A button or input differs in several properties', group: 'Components' },
   { id: 'typography/too-many-font-families', label: 'Too many font families', group: 'Typography' },

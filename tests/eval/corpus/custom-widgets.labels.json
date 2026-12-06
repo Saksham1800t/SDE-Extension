@@ -1,0 +1,12 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "custom-widgets",
+  "stack": "custom widgets",
+  "viewport": { "width": 1280, "height": 800 },
+  "seeded": [
+    { "ruleId": "keyboard/role-not-focusable", "contains": "#fake-btn", "note": "div with role=button and no tabindex: Tab skips it" },
+    { "ruleId": "keyboard/clickable-not-focusable", "contains": "#clicky", "note": "pointer cursor on a plain div with nothing focusable in it" },
+    { "ruleId": "axe/tabindex", "contains": "#late-tab", "note": "tabindex=3 jumps the queue" }
+  ]
+}

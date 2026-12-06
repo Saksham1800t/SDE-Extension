@@ -5,7 +5,7 @@ precision, recall or labelling falls short of PLAN §3. The report is written to
 
 ## What this corpus is
 
-**Synthetic.** The 19 pages were written for this repository with a known ground truth, and the labels were written by one reviewer. It
+**Synthetic.** The 20 pages were written for this repository with a known ground truth, and the labels were written by one reviewer. It
 exercises every rule, catches regressions, and includes bait pages (a wide banner inside its own scroller, a gradient headline, a clean
 design system) to catch false positives. It does **not** satisfy PLAN §13.3, which asks for 30 real sites judged by two reviewers.
 

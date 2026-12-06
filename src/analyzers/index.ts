@@ -11,6 +11,7 @@ import { normalizeAxe } from './a11y-normalize';
 import { CLUSTER_PROPERTIES, clusterComponents } from './component-cluster';
 import { closedRootContrast, unreachableByAxe } from './contrast';
 import { discoverPatterns } from './discovery';
+import { analyzeKeyboard } from './keyboard';
 import { analyzeLayout, layoutApplicableChecks } from './layout';
 import { analyzeSpacing } from './spacing';
 import { analyzeTokens, type PageTokens } from './tokens';
@@ -84,7 +85,8 @@ export function analyze(frames: readonly FrameSnapshot[], partial: boolean, opts
   const spacing = analyzeSpacing(elements, discovered, config);
   const pageTokens = pageTokensOf(frames);
   const tokens = analyzeTokens(elements, config, pageTokens);
-  const found = [...analyzeLayout(frames, config), ...components.issues, ...typography.issues, ...spacing.issues, ...tokens.issues, ...a11y.issues, ...fallback.issues].filter((i) => !muted.has(i.ruleId));
+  const keyboard = analyzeKeyboard(frames, config);
+  const found = [...analyzeLayout(frames, config), ...components.issues, ...typography.issues, ...spacing.issues, ...tokens.issues, ...keyboard.issues, ...a11y.issues, ...fallback.issues].filter((i) => !muted.has(i.ruleId));
   const scored = computeScore(
     {
       issues: found,
@@ -95,7 +97,7 @@ export function analyze(frames: readonly FrameSnapshot[], partial: boolean, opts
         'spacing-radius': spacing.applicableChecks + (tokens.applicableChecks['spacing-radius'] ?? 0),
         'color-token': tokens.applicableChecks['color-token'] ?? 0,
         // Rules axe decided on, plus the native contrast check when closed shadow roots hold text.
-        accessibility: a11y.applicableChecks + (fallback.checkedElements > 0 ? 1 : 0),
+        accessibility: a11y.applicableChecks + keyboard.applicableChecks + (fallback.checkedElements > 0 ? 1 : 0),
       },
     },
     opts.scoring ?? DEFAULT_SCORING_CONFIG,

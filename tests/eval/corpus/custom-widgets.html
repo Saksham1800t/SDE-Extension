@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Project board toolbar</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #111827; background: #f9fafb; }
+  main { max-width: 720px; margin: 32px auto; padding: 0 24px; }
+  h1 { font-size: 24px; margin: 0 0 16px; }
+  .row { display: flex; gap: 12px; align-items: center; margin-bottom: 20px; }
+  .btn { display: inline-block; padding: 8px 16px; border-radius: 6px; background: #1d4ed8; color: #fff; font-weight: 600; border: 0; cursor: pointer; }
+  .card { display: block; padding: 16px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; margin-bottom: 12px; }
+  p { margin: 8px 0 0; }
+  .tile { padding: 16px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; margin-bottom: 12px; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Project board</h1>
+  <div class="row">
+    <!-- Done properly: a native button, a custom control that is focusable, and a card whose link carries the click. -->
+    <button class="btn" id="native-btn" type="button">New task</button>
+    <div class="btn" id="good-custom" role="button" tabindex="0">Filter</div>
+  </div>
+  <div class="card" id="linked-card" style="cursor: pointer"><a href="#roadmap" id="card-link">Roadmap</a><p>Plans for the next quarter.</p></div>
+
+  <!-- Seeded: three ways a keyboard user is shut out. -->
+  <div class="row"><div class="btn" id="fake-btn" role="button">Archive</div></div>
+  <div class="tile" id="clicky"><strong>Sprint 14</strong><p>Click to open the sprint.</p></div>
+  <div class="row"><div class="btn" id="late-tab" tabindex="3" role="button">Share</div></div>
+</main>
+</body>
+</html>
