@@ -787,7 +787,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 **Exit:** a round trip from issue to prompt to code change to "Verified fixed" works on the Vite + React fixture app.
 
 ### v0.5 — Baselines, regression & reporting
-- Named baselines (per URL pattern and viewport) (built, Revision 3.11)
+- Named baselines (per URL pattern and viewport) (built, Revision 3.11; rename and edit the pattern, Revision 3.19)
 - Regression diff keyed by `dedupeKey`: new, resolved, and changed confidence or severity; cluster drift; category deltas (built, Revision 3.11)
 - Redacted exports as Markdown, JSON (`schemaVersion`), and self-contained HTML (built, Revision 3.12; the comparison with a baseline too, Revision 3.18)
 - **Stretch:** a Next.js integration, if not covered in v0.4
@@ -816,6 +816,13 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.19 (from Revision 3.18)
+1. **Rename a baseline and choose the pages it applies to (v0.5).** The Baseline tab has an "Edit" button next to the baseline picker, opening a small form with the name and an "Applies to" pattern (`*` stands for any part that changes, for example `https://shop.test/products/*`). A baseline was saved for the exact page it was taken on; this lets one cover a family of pages (the matcher already understood `*`, so only the editing was missing).
+   - **Checks** (`editBaseline`, `patternProblem` in `analyzers/baseline.ts`, pure): the name cannot be empty (trimmed, 60 characters); the pattern must start with `http://` or `https://`, have something besides wildcards after it, stay under 300 characters, and **still match the page being viewed**, so a baseline cannot be edited out of sight. A refused edit changes nothing and says why next to the form.
+   - Only the name and the pattern change. The saved summary (score, category scores, findings, component groups, date, schema version and screen size) stays exactly as it was, so a widened baseline compares the same way it did.
+   - Not built for v0.5: a JSON import, changing the screen size a baseline applies to, and the Next.js stretch.
+   - Tests: the edit rules (rename, widen so another page matches, summary untouched, empty name, a pattern that would hide it, malformed and wildcard-only patterns, the length limit, a vanished baseline), the store (kept in storage, listeners told once, nothing told on a refusal), and an e2e run that refuses a hiding pattern, widens to the whole site and finds the baseline again on another page.
 
 ### Revision 3.18 (from Revision 3.17)
 1. **Export of a baseline comparison (v0.5).** The Baseline tab has an "Export this comparison" section with the same three formats, the same "include the page address" choice and the same download path as the report export (no clipboard, nothing sent). It holds the verdict (regression, no regression or no change), both scores and the change, the category changes, the new, resolved and changed findings (rule, severity, confidence, title, how many places) and the component groups that moved, with the baseline's name and the date it was saved. A baseline keeps no selectors, element ids or evidence, so the export has none either. Every string, the baseline's name included, goes through the redactor again.

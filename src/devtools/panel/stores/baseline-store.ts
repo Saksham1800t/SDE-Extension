@@ -1,7 +1,8 @@
 // Saved baselines (PLAN §14, v0.5), kept in chrome.storage.local and nowhere else. One store per panel.
-import { baselineOf, sanitizeBaselines, withBaseline, withoutBaseline } from '../../../analyzers/baseline';
+import { baselineOf, editBaseline, sanitizeBaselines, withBaseline, withoutBaseline } from '../../../analyzers/baseline';
 import type { AuditReport } from '../../../types/audit';
 import type { Baseline } from '../../../types/baseline';
+import type { BaselineEdit } from '../../../analyzers/baseline';
 import type { SettingsStorage } from './settings-store';
 
 export const BASELINES_KEY = 'sde-deslop-baselines';
@@ -34,6 +35,13 @@ export function createBaselineStore(storage: SettingsStorage | null, now: () => 
       const baseline = baselineOf(report, name, makeId(), now());
       apply(withBaseline(state, baseline), true);
       return baseline;
+    },
+    /** Renames a baseline or changes the pages it applies to. Returns why it could not be done, or null. */
+    update(id: string, edit: BaselineEdit, pageUrl: string): string | null {
+      const result = editBaseline(state, id, edit, pageUrl);
+      if (result.error !== null) return result.error;
+      apply(result.baselines, true);
+      return null;
     },
     remove: (id: string): void => apply(withoutBaseline(state, id), true),
   };

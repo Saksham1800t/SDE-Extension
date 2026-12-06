@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baselineOf, baselinesFor, CLUSTER_DRIFT_POINTS, diffReport, matchesPattern, MAX_BASELINES, pageKey, sanitizeBaselines, withBaseline, withoutBaseline } from '../../src/analyzers/baseline';
+import { baselineOf, baselinesFor, CLUSTER_DRIFT_POINTS, diffReport, editBaseline, patternProblem, matchesPattern, MAX_BASELINES, pageKey, sanitizeBaselines, withBaseline, withoutBaseline } from '../../src/analyzers/baseline';
 import { createBaselineStore, BASELINES_KEY } from '../../src/devtools/panel/stores/baseline-store';
 import { RULE_CATEGORIES, type AuditIssue, type AuditReport, type ComponentCluster } from '../../src/types/audit';
 
@@ -171,5 +171,61 @@ describe('the store', () => {
     off();
     store.remove('x');
     expect(calls).toBe(1);
+  });
+});
+
+describe('editing a baseline', () => {
+  const page = 'https://shop.test/products/42?ref=x';
+  const make = () => baselineOf(report({ url: 'https://shop.test/products/42', score: 77 }), 'first', 'id1', 100);
+
+  it('renames it and changes nothing else', () => {
+    const b = make();
+    const r = editBaseline([b], 'id1', { name: '  after the redesign  ' }, page);
+    expect(r.error).toBeNull();
+    expect(r.baselines).toEqual([{ ...b, name: 'after the redesign' }]);
+  });
+  it('widens the pages it applies to, so it matches others as well', () => {
+    const r = editBaseline([make()], 'id1', { urlPattern: 'https://shop.test/products/*' }, page);
+    expect(r.error).toBeNull();
+    const all = r.baselines!;
+    const other = { url: 'https://shop.test/products/7', viewport: { label: 'desktop' as const, width: 1280, height: 800, emulated: false } };
+    expect(baselinesFor([make()], other)).toEqual([]);
+    expect(baselinesFor(all, other)).toHaveLength(1);
+  });
+  it('keeps the saved summary (scores, findings, groups) as it was', () => {
+    const b = baselineOf(report({ score: 80, issues: [issue('a::g::1')], clusters: [cluster('c1', 70)] }), 'x', 'id1', 1);
+    const edited = editBaseline([b], 'id1', { name: 'y', urlPattern: 'https://shop.test/*' }, 'https://shop.test/products')!.baselines![0]!;
+    expect(edited).toMatchObject({ score: 80, issues: b.issues, clusters: b.clusters, createdAt: 1, schemaVersion: b.schemaVersion, viewportLabel: b.viewportLabel });
+  });
+  it('refuses an empty name', () => {
+    expect(editBaseline([make()], 'id1', { name: '   ' }, page)).toEqual({ baselines: null, error: 'Give it a name.' });
+  });
+  it('refuses a pattern that would no longer match the page being viewed', () => {
+    const r = editBaseline([make()], 'id1', { urlPattern: 'https://shop.test/cart/*' }, page);
+    expect(r.baselines).toBeNull();
+    expect(r.error).toMatch(/still match/);
+  });
+  it('refuses a pattern that is not an address, or is nothing but wildcards', () => {
+    for (const bad of ['', 'products/*', 'ftp://shop.test/*', '*', 'https://*', 'http://**']) expect(patternProblem(bad, page), bad).not.toBeNull();
+    expect(patternProblem('https://shop.test/*', page)).toBeNull();
+    expect(patternProblem('https://' + 'a'.repeat(300) + '/*', page)).toMatch(/under 300/);
+  });
+  it('says so when the baseline is gone', () => {
+    expect(editBaseline([], 'nope', { name: 'x' }, page).error).toMatch(/no longer saved/);
+  });
+  it('is done through the store, which keeps and tells', async () => {
+    const saved: Record<string, unknown> = {};
+    const storage = { get: async () => ({}), set: async (items: Record<string, unknown>) => void Object.assign(saved, items) };
+    const store = createBaselineStore(storage, () => 1, () => 'id1');
+    store.save(report({ url: 'https://shop.test/products/42' }), 'first');
+    let calls = 0;
+    store.subscribe(() => calls++);
+    expect(store.update('id1', { name: 'renamed' }, page)).toBeNull();
+    expect(store.getState()[0]!.name).toBe('renamed');
+    expect((saved[BASELINES_KEY] as Array<{ name: string }>)[0]!.name).toBe('renamed');
+    expect(calls).toBe(1);
+    expect(store.update('id1', { urlPattern: 'nope' }, page)).toMatch(/http/);
+    expect(calls).toBe(1); // a refused edit changes and tells nothing
+    expect(store.getState()[0]!.name).toBe('renamed');
   });
 });

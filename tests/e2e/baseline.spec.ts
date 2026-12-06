@@ -107,3 +107,33 @@ test('a comparison with a baseline can be saved as a file, and holds the regress
 
   await panel.getByTestId('baseline-delete').click();
 });
+
+test('a baseline can be renamed and widened to other pages, and a pattern that would hide it is refused', async ({ context, extensionId, serviceWorker, siteOrigin }) => {
+  test.setTimeout(120_000);
+  const first = await openSite(context, serviceWorker, `${siteOrigin}/layout-ok.html`, { width: 900, height: 700 });
+  const panel = await openPanel(context, extensionId, first.tabId, siteOrigin);
+  await scanViaUi(panel);
+  await openTab(panel, /^baseline/i);
+  await panel.getByTestId('baseline-name').fill('first draft');
+  await panel.getByTestId('baseline-save').click();
+  await expect(panel.getByTestId('baseline-select')).toContainText('first draft');
+
+  await panel.getByTestId('baseline-edit').click();
+  await panel.getByTestId('baseline-edit-name').fill('site-wide');
+  await panel.getByTestId('baseline-edit-pattern').fill(`${siteOrigin}/nowhere/*`);
+  await panel.getByTestId('baseline-edit-save').click();
+  await expect(panel.getByTestId('baseline-edit-error')).toContainText(/still match/); // nothing changed
+  await expect(panel.getByTestId('baseline-select')).toContainText('first draft');
+
+  await panel.getByTestId('baseline-edit-pattern').fill(`${siteOrigin}/*`);
+  await panel.getByTestId('baseline-edit-save').click();
+  await expect(panel.getByTestId('baseline-edit-form')).toHaveCount(0);
+  await expect(panel.getByTestId('baseline-select')).toContainText('site-wide');
+
+  // The widened baseline now applies to another page on the site (the exact-page one did not: see the test above).
+  await first.site.goto(`${siteOrigin}/scan.html`);
+  await rescanAndWait(panel);
+  await openTab(panel, /^baseline/i);
+  await expect(panel.getByTestId('baseline-select')).toContainText('site-wide');
+  await panel.getByTestId('baseline-delete').click();
+});

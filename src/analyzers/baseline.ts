@@ -61,6 +61,37 @@ export function withBaseline(all: readonly Baseline[], next: Baseline): Baseline
   return [next, ...all.filter((b) => b.id !== next.id)].sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_BASELINES);
 }
 
+export interface BaselineEdit {
+  name?: string;
+  urlPattern?: string;
+}
+
+/** Why a pattern cannot be used for the page it is being set from, or null when it can. */
+export function patternProblem(pattern: string, pageUrl: string): string | null {
+  const p = pattern.trim();
+  if (!/^https?:\/\//i.test(p) || p.replace(/^https?:\/\//i, '').replace(/\*/g, '').length === 0) return 'Start with the page address, http:// or https://, and use * for any part that changes.';
+  if (p.length > MAX_PATTERN) return `Keep it under ${MAX_PATTERN} characters.`;
+  if (!matchesPattern(p, pageUrl)) return 'It must still match the page you are looking at, or this baseline would disappear from here.';
+  return null;
+}
+
+/**
+ * Renames a baseline and/or changes which pages it applies to. The pattern is checked against the page being viewed so the
+ * baseline cannot be edited out of sight. Nothing else about it changes: the saved summary stays as it was.
+ */
+export function editBaseline(all: readonly Baseline[], id: string, edit: BaselineEdit, pageUrl: string): { baselines: Baseline[]; error: null } | { baselines: null; error: string } {
+  const current = all.find((b) => b.id === id);
+  if (!current) return { baselines: null, error: 'That baseline is no longer saved.' };
+  const name = edit.name === undefined ? current.name : edit.name.trim().slice(0, MAX_NAME);
+  if (!name) return { baselines: null, error: 'Give it a name.' };
+  const urlPattern = edit.urlPattern === undefined ? current.urlPattern : edit.urlPattern.trim();
+  if (urlPattern !== current.urlPattern) {
+    const problem = patternProblem(urlPattern, pageUrl);
+    if (problem) return { baselines: null, error: problem };
+  }
+  return { baselines: all.map((b) => (b.id === id ? { ...b, name, urlPattern } : b)), error: null };
+}
+
 export const withoutBaseline = (all: readonly Baseline[], id: string): Baseline[] => all.filter((b) => b.id !== id);
 
 // ---------- reading what storage hands back ----------

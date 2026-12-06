@@ -99,11 +99,50 @@ function Group({ title, tone, items, testId }: { title: string; tone: 'ok' | 'er
   );
 }
 
+function EditForm({ baseline, pageUrl, onDone }: { baseline: Baseline; pageUrl: string; onDone: () => void }) {
+  const [name, setName] = useState(baseline.name);
+  const [pattern, setPattern] = useState(baseline.urlPattern);
+  const [error, setError] = useState<string | null>(null);
+  const save = () => {
+    const problem = baselineStore.update(baseline.id, { name, urlPattern: pattern }, pageUrl);
+    if (problem) setError(problem);
+    else onDone();
+  };
+  const input = 'w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-sm';
+  return (
+    <div className="space-y-2 rounded-lg border border-line p-3" data-testid="baseline-edit-form">
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">Name</span>
+        <input type="text" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} className={input} data-testid="baseline-edit-name" />
+      </label>
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">Applies to</span>
+        <input type="text" value={pattern} maxLength={300} onChange={(e) => setPattern(e.target.value)} className={input} data-testid="baseline-edit-pattern" />
+        <span className="block text-xs text-fg-2">Use * for any part that changes, for example https://shop.test/products/*. It must match this page.</span>
+      </label>
+      {error && (
+        <p role="alert" className="text-sm text-err" data-testid="baseline-edit-error">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <button type="button" className={btnPrimary} onClick={save} data-testid="baseline-edit-save">
+          Save changes
+        </button>
+        <button type="button" className={btnSecondary} onClick={onDone} data-testid="baseline-edit-cancel">
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Save the finished scan as a named baseline, and see what changed against one saved earlier for the same page and screen size. */
 export function BaselinePanel({ report, complete }: Props) {
   const all = useSyncExternalStore(baselineStore.subscribe, baselineStore.getState);
   const [name, setName] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const matching = baselinesFor(all, report);
   const selected = matching.find((b) => b.id === picked) ?? matching[0] ?? null;
 
@@ -147,7 +186,10 @@ export function BaselinePanel({ report, complete }: Props) {
             <div className="flex items-center gap-2">
               <select
                 value={selected.id}
-                onChange={(e) => setPicked(e.target.value)}
+                onChange={(e) => {
+                  setPicked(e.target.value);
+                  setEditing(false);
+                }}
                 aria-label="Baseline to compare with"
                 className="min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-2 py-1.5 text-sm"
                 data-testid="baseline-select"
@@ -158,10 +200,14 @@ export function BaselinePanel({ report, complete }: Props) {
                   </option>
                 ))}
               </select>
+              <button type="button" className={btnSecondary} onClick={() => setEditing((e) => !e)} data-testid="baseline-edit">
+                Edit
+              </button>
               <button type="button" className={btnSecondary} onClick={() => baselineStore.remove(selected.id)} data-testid="baseline-delete">
                 Delete
               </button>
             </div>
+            {editing && <EditForm key={selected.id} baseline={selected} pageUrl={report.url} onDone={() => setEditing(false)} />}
             {complete ? <Comparison diff={diffReport(selected, report)} baseline={selected} /> : <p className="text-sm text-fg-2">The comparison appears once the scan has finished.</p>}
             <ExportControls
               title="Export this comparison"
