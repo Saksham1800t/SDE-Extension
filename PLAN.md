@@ -789,7 +789,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ### v0.5 — Baselines, regression & reporting
 - Named baselines (per URL pattern and viewport) (built, Revision 3.11)
 - Regression diff keyed by `dedupeKey`: new, resolved, and changed confidence or severity; cluster drift; category deltas (built, Revision 3.11)
-- Redacted exports as Markdown, JSON (`schemaVersion`), and self-contained HTML
+- Redacted exports as Markdown, JSON (`schemaVersion`), and self-contained HTML (built, Revision 3.12)
 - **Stretch:** a Next.js integration, if not covered in v0.4
 
 **Exit:** exports pass the privacy fixtures; diffs remain stable across recalibration notices.
@@ -816,6 +816,14 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.12 (from Revision 3.11)
+1. **Report exports (v0.5).** The Health tab has an "Export this report" section: Markdown, JSON or one self-contained HTML file, saved through the browser's download (no clipboard, nothing sent; RULES rule 4). Available once the scan and the accessibility stage are done.
+   - Content: score and its explanation, the seven category scores, every failing finding (rule, severity, confidence, title, explanation, evidence, up to 25 selectors, the fix, an https documentation link), the needs-review findings in their own section, the component groups with their most common values and up to 20 outliers, and coverage counts. No element ids, computed styles, accessible names or page text. The page address (already without query string or fragment) is on by default and can be left out; the file name carries only the date.
+   - Redaction: every string is passed through the redactor again, whatever earlier stages did. The JSON is built from the same document object as the other two, so the three cannot disagree.
+   - HTML: all text is escaped; no script, image, link tag, font or external stylesheet; a `<meta>` policy of `default-src 'none'; style-src 'unsafe-inline'`; links only to `https://` documentation addresses without quotes or spaces.
+   - Tests: unit tests plant an API key and an email in every field and assert they are masked in all three formats, that hostile markup stays text, and that JSON stays valid; an e2e test scans the privacy fixture and checks the three downloaded files against its planted secrets.
+   - Not built: exporting a baseline comparison, a JSON import, and the privacy fixtures for a real recalibration. The shared download helper (`utils/download.ts`) is also used by the token export.
 
 ### Revision 3.11 (from Revision 3.10)
 1. **Baselines and the regression diff (v0.5, first part).** A new **Baseline** tab in the report. "Save baseline" keeps a summary of a finished scan; later scans of the same page at the same screen size are compared with it.

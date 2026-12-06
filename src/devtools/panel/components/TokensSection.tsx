@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { exportTokens, parseTokens, tokenCount, tokensFromDiscovered, toCss, TOKEN_FORMATS, type TokenFormat } from '../../../analyzers/token-formats';
 import type { DiscoveredPatterns, TokenSet } from '../../../types/tokens';
+import { downloadText } from '../utils/download';
 import { btnPrimary, btnSecondary, SectionTitle } from './ui';
 
 interface Props {
@@ -22,15 +23,6 @@ function summary(t: TokenSet): string {
     [Object.keys(t.fontSizes).length, 'font size'],
   ] as const;
   return parts.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : (many ?? `${one}s`)}`).join(', ');
-}
-
-function download(text: string, fileName: string, mime: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**
@@ -124,7 +116,7 @@ export function TokensSection({ tokens, discovered, onTokens }: Props) {
               <select id="tokens-format" value={format} onChange={(e) => setFormat(e.target.value as TokenFormat)} className="h-8 rounded-md border border-line-strong bg-surface px-2 text-sm" data-testid="tokens-format">
                 {TOKEN_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
               </select>
-              <button type="button" className={btnSecondary} onClick={() => download(out.text, out.fileName, out.mime)} data-testid="tokens-download">Download {out.fileName}</button>
+              <button type="button" className={btnSecondary} onClick={() => downloadText(out.text, out.fileName, out.mime)} data-testid="tokens-download">Download {out.fileName}</button>
             </div>
           </div>
           <textarea readOnly aria-label="Exported tokens" value={out.text} rows={6} className="w-full resize-y rounded-md border border-line bg-surface p-2 font-mono text-xs" data-testid="tokens-export" />

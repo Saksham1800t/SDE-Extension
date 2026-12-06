@@ -6,6 +6,7 @@ import type { AuditIssue } from '../../../types/audit';
 import { reviewStore } from '../stores/review-store';
 import { buildPrompt } from '../utils/prompt-builder';
 import { BaselinePanel } from './BaselinePanel';
+import { ExportSection } from './ExportSection';
 import { IssueList } from './IssueList';
 import { ScoreHeader } from './ScoreHeader';
 import { SkippedFrames } from './SkippedFrames';
@@ -63,6 +64,7 @@ export function HealthReportView({ scan, onIncludeFrame }: { scan: ScanState; on
   const a11yRunning = axe.status === 'running' || (status === 'done' && axe.status === 'idle');
   // Viewport-first: the first result describes what is on screen while the rest of the page is still being scanned.
   const viewportOnly = status === 'scanning' && result?.coverage === 'viewport';
+  const complete = status === 'done' && axe.status === 'done' && !result?.partial;
   const failing = report ? [...report.criticalIssues, ...report.issues] : [];
   // Opening the review screen is the only thing these do: the prompt is built, never copied or sent from here.
   const reviewPrompt = (issues: AuditIssue[]) => {
@@ -168,12 +170,13 @@ export function HealthReportView({ scan, onIncludeFrame }: { scan: ScanState; on
                   </p>
                 )}
                 <DiscoveryPanel discovered={report.discovered} />
+                <ExportSection report={report} complete={complete} />
               </>
             )}
             {tab === 'issues' && <IssueList mode="issues" issues={failing} onCopyPrompt={reviewPrompt} {...(a11yRunning ? { pendingNote: 'Accessibility checks are still running.' } : viewportOnly ? { pendingNote: 'Only what is on screen has been scanned so far.' } : {})} />}
             {tab === 'review' && <IssueList mode="review" issues={report.needsReview} />}
             {tab === 'components' && <ComponentReport clusters={report.clusters} onCopyCluster={reviewCluster} />}
-            {tab === 'baseline' && <BaselinePanel report={report} complete={status === 'done' && axe.status === 'done' && !result?.partial} />}
+            {tab === 'baseline' && <BaselinePanel report={report} complete={complete} />}
           </div>
         )}
       </div>
