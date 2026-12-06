@@ -1,5 +1,6 @@
 // PLAN §8 thresholds, §12 scoring, §9 exclusions. Thresholds live here, never inline.
 import type { Confidence, RuleCategory, Severity } from './audit';
+import type { TokenSet } from './tokens';
 
 export interface RuleConfig {
   paletteMergeDeltaE: number; // §8.1
@@ -59,6 +60,8 @@ export interface RuleConfig {
   viewportFirstMinElements: number;
   /** Rules that are muted by default (precision below target). */
   mutedRules: string[];
+  /** The design tokens the person imported or adopted (§8.2 tier 3). Null: none, so the off-token checks do not run. */
+  tokenSet: TokenSet | null;
 }
 
 export const DEFAULT_RULE_CONFIG: RuleConfig = {
@@ -117,6 +120,7 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   viewportFirstMinElements: 1500,
   // Measured precision below the PLAN §3 target on the eval corpus: it flagged a hand-picked, clean type scale and a caption size. Turn on in settings once it is better.
   mutedRules: ['typography/off-scale-font-size'],
+  tokenSet: null,
 };
 
 /** PLAN §12 */

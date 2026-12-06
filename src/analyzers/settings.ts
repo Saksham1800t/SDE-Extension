@@ -2,6 +2,8 @@
 // chrome.storage.local and turns them into a RuleConfig for the analyzers, so changing one re-scores the scan already taken.
 import type { RuleConfig } from '../types/config';
 import { DEFAULT_RULE_CONFIG } from '../types/config';
+import type { TokenSet } from '../types/tokens';
+import { sanitizeTokenSet } from './token-formats';
 
 export type ThresholdKey = 'maxFontFamilies' | 'minBodyLineHeight' | 'clusterModeShare' | 'clusterMinMembers';
 
@@ -10,6 +12,8 @@ export interface Settings {
   /** Every rule id that is switched off, defaults included. */
   mutedRules: string[];
   thresholds: Partial<Record<ThresholdKey, number>>;
+  /** Design tokens the person imported or adopted; the page is compared with them (PLAN §8.2 tier 3). */
+  tokens: TokenSet | null;
 }
 
 export interface ThresholdSpec {
@@ -51,9 +55,13 @@ export const RULE_CATALOG: readonly RuleInfo[] = [
   { id: 'typography/off-scale-font-size', label: "Font size does not fit the page's type scale", group: 'Typography' },
   { id: 'spacing/off-grid-value', label: "Spacing is off the page's grid", group: 'Spacing and radius' },
   { id: 'radius/off-scale', label: 'A corner radius is rarely used', group: 'Spacing and radius' },
+  { id: 'token/off-token-color', label: 'A color is not in your tokens', group: 'Design tokens' },
+  { id: 'token/off-token-spacing', label: 'A spacing value is not in your tokens', group: 'Design tokens' },
+  { id: 'token/off-token-radius', label: 'A corner radius is not in your tokens', group: 'Design tokens' },
+  { id: 'token/off-token-font-size', label: 'A font size is not in your tokens', group: 'Design tokens' },
 ];
 
-export const DEFAULT_SETTINGS: Settings = { version: 1, mutedRules: [...DEFAULT_RULE_CONFIG.mutedRules], thresholds: {} };
+export const DEFAULT_SETTINGS: Settings = { version: 1, mutedRules: [...DEFAULT_RULE_CONFIG.mutedRules], thresholds: {}, tokens: null };
 
 function clamp(spec: ThresholdSpec, value: number): number {
   const stepped = Math.round(value / spec.step) * spec.step;
@@ -63,7 +71,7 @@ function clamp(spec: ThresholdSpec, value: number): number {
 /** Turns anything read from storage into valid settings; unknown or broken parts fall back to the defaults. */
 export function sanitizeSettings(raw: unknown): Settings {
   if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_SETTINGS, mutedRules: [...DEFAULT_SETTINGS.mutedRules] };
-  const r = raw as { mutedRules?: unknown; thresholds?: unknown };
+  const r = raw as { mutedRules?: unknown; thresholds?: unknown; tokens?: unknown };
   const muted = Array.isArray(r.mutedRules) ? [...new Set(r.mutedRules.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length < 200))] : [...DEFAULT_SETTINGS.mutedRules];
   const thresholds: Settings['thresholds'] = {};
   if (typeof r.thresholds === 'object' && r.thresholds !== null) {
@@ -73,11 +81,11 @@ export function sanitizeSettings(raw: unknown): Settings {
       if (typeof v === 'number' && Number.isFinite(v)) thresholds[spec.key] = clamp(spec, v);
     }
   }
-  return { version: 1, mutedRules: muted, thresholds };
+  return { version: 1, mutedRules: muted, thresholds, tokens: sanitizeTokenSet(r.tokens) };
 }
 
 export function resolveConfig(settings: Settings): RuleConfig {
-  return { ...DEFAULT_RULE_CONFIG, ...settings.thresholds, mutedRules: [...settings.mutedRules] };
+  return { ...DEFAULT_RULE_CONFIG, ...settings.thresholds, mutedRules: [...settings.mutedRules], tokenSet: settings.tokens };
 }
 
 export function withRuleEnabled(settings: Settings, ruleId: string, enabled: boolean): Settings {
@@ -95,8 +103,12 @@ export function withThreshold(settings: Settings, key: ThresholdKey, value: numb
   return { ...settings, thresholds };
 }
 
+export function withTokens(settings: Settings, tokens: TokenSet | null): Settings {
+  return { ...settings, tokens };
+}
+
 export function isDefault(settings: Settings): boolean {
   const a = [...settings.mutedRules].sort().join('|');
   const b = [...DEFAULT_SETTINGS.mutedRules].sort().join('|');
-  return a === b && Object.keys(settings.thresholds).length === 0;
+  return a === b && Object.keys(settings.thresholds).length === 0; // tokens are the person's own data, not a setting to reset
 }

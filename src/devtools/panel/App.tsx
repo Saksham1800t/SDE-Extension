@@ -186,6 +186,8 @@ export function App() {
           seenRules={seenRules}
           onRuleEnabled={settingsStore.setRuleEnabled}
           onThreshold={settingsStore.setThreshold}
+          discovered={report?.discovered ?? null}
+          onTokens={settingsStore.setTokens}
           onReset={settingsStore.reset}
           onClose={() => setShowSettings(false)}
         />

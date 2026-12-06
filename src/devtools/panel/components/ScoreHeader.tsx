@@ -2,7 +2,18 @@ import { RULE_CATEGORIES, type AuditReport, type RuleCategory } from '../../../t
 import { AlertIcon, band, Badge, CheckCircleIcon, ChevronIcon, DeviceIcon, SectionTitle, XCircleIcon } from './ui';
 
 /** Categories whose checks are not built in this version (PLAN §14: v0.2 and later), as opposed to ones with nothing to check on this page. */
-const NOT_BUILT: ReadonlySet<RuleCategory> = new Set(['color-token', 'ai-slop-heuristic']);
+const NOT_BUILT: ReadonlySet<RuleCategory> = new Set(['ai-slop-heuristic']);
+
+/** Categories that only run once the person has imported design tokens to compare the page with. */
+const NEEDS_TOKENS: ReadonlySet<RuleCategory> = new Set(['color-token']);
+
+const NA_BADGE = (c: RuleCategory): string => (NOT_BUILT.has(c) ? 'not available yet' : NEEDS_TOKENS.has(c) ? 'needs tokens' : 'not applicable here');
+const NA_TEXT = (c: RuleCategory): string =>
+  NOT_BUILT.has(c)
+    ? 'No checks for this category in this version. Its weight is shared by the others.'
+    : NEEDS_TOKENS.has(c)
+      ? 'Import or adopt design tokens in Settings to check colors against them. Until then its weight is shared by the others.'
+      : 'Nothing on this page could be checked in this category. Its weight is shared by the others.';
 
 const RING_R = 35;
 const RING_LEN = 2 * Math.PI * RING_R;
@@ -78,10 +89,10 @@ export function ScoreHeader({ report, partial, viewportOnly = false, a11yStatus 
                 <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className={`font-mono text-sm font-medium ${na ? 'text-fg-3' : 'text-fg'}`}>{c}</span>
                   {na && (
-                    <span className="group relative inline-flex cursor-help items-center rounded border border-line bg-panel px-1.5 text-2xs font-medium text-fg-3" tabIndex={0} aria-label={NOT_BUILT.has(c) ? 'Not available yet. No checks for this category in this version. Its weight is shared by the others.' : 'Not applicable here. Nothing on this page could be checked in this category. Its weight is shared by the others.'}>
-                      {NOT_BUILT.has(c) ? 'not available yet' : 'not applicable here'}
+                    <span className="group relative inline-flex cursor-help items-center rounded border border-line bg-panel px-1.5 text-2xs font-medium text-fg-3" tabIndex={0} aria-label={`${NA_BADGE(c)}. ${NA_TEXT(c)}`}>
+                      {NA_BADGE(c)}
                       <span role="tooltip" className="pointer-events-none invisible absolute bottom-[calc(100%+6px)] left-0 z-30 w-56 translate-y-1 rounded-lg border border-line-strong bg-ink px-2.5 py-2 text-xs font-normal text-ink-fg opacity-0 transition group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:visible group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
-                        {NOT_BUILT.has(c) ? 'No checks for this category in this version. Its weight is shared by the others.' : 'Nothing on this page could be checked in this category. Its weight is shared by the others.'}
+                        {NA_TEXT(c)}
                       </span>
                     </span>
                   )}

@@ -73,6 +73,18 @@ describe('settings store', () => {
     expect(store.getState()).toEqual(DEFAULT_SETTINGS);
     expect(seen).toHaveBeenCalledTimes(4);
   });
+  it('keeps imported tokens when the settings are reset', async () => {
+    const store = createSettingsStore(memory());
+    const tokens = { colors: { a: '#ffffff' }, spacing: {}, radii: {}, fontSizes: {} };
+    store.setTokens(tokens);
+    store.setThreshold('maxFontFamilies', 5);
+    store.reset();
+    expect(store.getState().tokens).toEqual(tokens);
+    expect(store.getState().thresholds).toEqual({});
+    expect(isDefault(store.getState())).toBe(true);
+    store.setTokens(null);
+    expect(store.getState()).toEqual(DEFAULT_SETTINGS);
+  });
   it('keeps the defaults when nothing is saved or storage fails', async () => {
     const empty = createSettingsStore(memory());
     await empty.load();

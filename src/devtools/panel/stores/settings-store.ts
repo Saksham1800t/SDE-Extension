@@ -1,5 +1,6 @@
 // The user's settings, saved in chrome.storage.local (nothing leaves the browser). One store per panel.
-import { DEFAULT_SETTINGS, sanitizeSettings, withRuleEnabled, withThreshold, type Settings, type ThresholdKey } from '../../../analyzers/settings';
+import { DEFAULT_SETTINGS, sanitizeSettings, withRuleEnabled, withThreshold, withTokens, type Settings, type ThresholdKey } from '../../../analyzers/settings';
+import type { TokenSet } from '../../../types/tokens';
 
 export const SETTINGS_KEY = 'sde-deslop-settings';
 
@@ -34,7 +35,9 @@ export function createSettingsStore(storage: SettingsStorage | null) {
     },
     setRuleEnabled: (ruleId: string, enabled: boolean): void => apply(withRuleEnabled(state, ruleId, enabled), true),
     setThreshold: (key: ThresholdKey, value: number): void => apply(withThreshold(state, key, value), true),
-    reset: (): void => apply(sanitizeSettings(null), true),
+    setTokens: (tokens: TokenSet | null): void => apply(withTokens(state, tokens), true),
+    /** Rules and thresholds go back to the defaults; the imported tokens are the person's own data and stay. */
+    reset: (): void => apply({ ...sanitizeSettings(null), tokens: state.tokens }, true),
   };
 }
 

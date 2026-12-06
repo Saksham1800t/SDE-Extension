@@ -758,7 +758,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 
 ### v0.2 — Tokens & consistency
 - Stylesheet index (tier 2 provenance) and cross-origin CSS fetch
-- Token import/adopt/export (CSS, Tailwind, W3C)
+- Token import/adopt/export (CSS, Tailwind, W3C) (built, Revision 3.7; the stylesheet index, tier 2, is still to do)
 - Typography and spacing analyzers
 - Card and badge clustering (built, Revision 3.6)
 - Settings: rule toggles and thresholds (built, Revision 3.4); caps and debounce still to do
@@ -815,6 +815,15 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.7 (from Revision 3.6)
+1. **Design tokens, tier 3 only (§8.1, §8.2).** Settings has a Design tokens section: paste or load CSS variables (including Tailwind v4 `@theme`), a Tailwind theme, or W3C design tokens JSON, or press "Start from this page" to turn the discovered palette, spacing scale, radii and font sizes into an editable CSS draft. Nothing is saved until the person presses Save. Tokens are kept in `chrome.storage.local` with the other settings, never leave the browser, and survive "Reset to defaults" (they are the person's own data, not a setting). Specifics:
+   - Reading never runs code. A Tailwind config in JavaScript is read only as a plain object literal; `require`, functions, imports and template strings inside it are refused with a message.
+   - Names decide what a length is (a radius, a font size or spacing). A length whose name says none of these is skipped and listed as a warning rather than guessed. Colors with transparency are not tokens.
+   - Export is a text box and a file download (CSS, Tailwind theme, W3C JSON). It is deliberately not a clipboard copy, so no new outbound path exists (RULES.md rule 4).
+   - New rules `token/off-token-color`, `token/off-token-spacing`, `token/off-token-radius`, `token/off-token-font-size`: **info**, **likely**, each labelled `value-match` in its evidence. A color matches a token within ΔE 2.3, a length within 0.5 px. A value must be used by at least 2 elements, and at most 6 values are listed per rule. The wording is "not in your token set"; the check never claims a hardcoded value where a token exists, which needs tier 1 or 2.
+   - The `color-token` category is scored once a token set has colors; without one it shows "needs tokens". Spacing, radius and font-size token checks add to the existing `spacing-radius` and `typography` categories. `coverage.provenanceSource` is `value-match` when tokens are set.
+   - Not yet built: the stylesheet index (tier 2), which is what would allow the "hardcoded color where a token exists" claim. The eval corpus has no token set, so these rules have no corpus precision figure.
 
 ### Revision 3.6 (from Revision 3.5)
 1. **Card and badge clustering (§8.5).** Cards and badges are detected from their styles and grouped like buttons. Differences from the group's most common value are reported as `component/outlier-*` findings of severity **info** (not warning), because the detection is a guess from styles alone. Specifics:

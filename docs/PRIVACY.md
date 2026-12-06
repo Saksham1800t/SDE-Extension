@@ -32,7 +32,7 @@ Form field values are never read. For password, hidden, one-time-code and credit
 | Data | Where | Lifetime |
 |---|---|---|
 | Per-origin permission grants and the registered content-script entry | Chrome's own permission and scripting stores | Until you revoke the grant |
-| Your settings (`sde-deslop-settings`): which rules are switched off and a few thresholds | `chrome.storage.local` (never `sync`) | Until you remove the extension; written only when you change a setting |
+| Your settings (`sde-deslop-settings`): which rules are switched off, a few thresholds, and the design tokens (colors, spacing, radii, font sizes) you imported or adopted | `chrome.storage.local` (never `sync`) | Until you remove the extension; written only when you change a setting |
 | Exclusion list (`uilint.exclusions`), if present | `chrome.storage.local` (never `sync`) | Until you remove the extension; v0.1 only reads it |
 | Scan results, the health report, issue lists | Panel memory | Until the panel closes or you rescan |
 

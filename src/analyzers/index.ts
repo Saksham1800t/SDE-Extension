@@ -13,6 +13,7 @@ import { closedRootContrast, unreachableByAxe } from './contrast';
 import { discoverPatterns } from './discovery';
 import { analyzeLayout, layoutApplicableChecks } from './layout';
 import { analyzeSpacing } from './spacing';
+import { analyzeTokens } from './tokens';
 import { analyzeTypography } from './typography';
 import { collectPromptElements } from './prompt-elements';
 import { computeScore } from './scoring';
@@ -64,15 +65,17 @@ export function analyze(frames: readonly FrameSnapshot[], partial: boolean, opts
   const fallback = closedRootContrast(frames, config);
   const typography = analyzeTypography(elements, discovered, config);
   const spacing = analyzeSpacing(elements, discovered, config);
-  const found = [...analyzeLayout(frames, config), ...components.issues, ...typography.issues, ...spacing.issues, ...a11y.issues, ...fallback.issues].filter((i) => !muted.has(i.ruleId));
+  const tokens = analyzeTokens(elements, config);
+  const found = [...analyzeLayout(frames, config), ...components.issues, ...typography.issues, ...spacing.issues, ...tokens.issues, ...a11y.issues, ...fallback.issues].filter((i) => !muted.has(i.ruleId));
   const scored = computeScore(
     {
       issues: found,
       applicableChecks: {
         'layout-responsive': layoutApplicableChecks(frames, config),
         'component-consistency': components.analyzedClusters > 0 ? CLUSTER_PROPERTIES.length : 0,
-        typography: typography.applicableChecks,
-        'spacing-radius': spacing.applicableChecks,
+        typography: typography.applicableChecks + (tokens.applicableChecks.typography ?? 0),
+        'spacing-radius': spacing.applicableChecks + (tokens.applicableChecks['spacing-radius'] ?? 0),
+        'color-token': tokens.applicableChecks['color-token'] ?? 0,
         // Rules axe decided on, plus the native contrast check when closed shadow roots hold text.
         accessibility: a11y.applicableChecks + (fallback.checkedElements > 0 ? 1 : 0),
       },
@@ -105,7 +108,7 @@ export function analyze(frames: readonly FrameSnapshot[], partial: boolean, opts
       closedShadowRootsScanned: stats.closedShadowRootsScanned,
       excludedSubtrees: stats.excludedSubtrees,
       a11yCoverage: { axeElements: a11y.axeElements, nativeFallbackElements: fallback.checkedElements },
-      provenanceSource: 'unknown',
+      provenanceSource: config.tokenSet ? 'value-match' : 'unknown',
       cdpFeatures: [],
     },
     timing: { collectMs, axeMs: axeStage.axeMs, analyzeMs, totalMs: collectMs + axeStage.axeMs + analyzeMs },

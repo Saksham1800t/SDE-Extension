@@ -1,5 +1,7 @@
 import { isDefault, RULE_CATALOG, THRESHOLDS, type Settings, type ThresholdKey } from '../../../analyzers/settings';
 import { DEFAULT_RULE_CONFIG } from '../../../types/config';
+import type { DiscoveredPatterns, TokenSet } from '../../../types/tokens';
+import { TokensSection } from './TokensSection';
 import { btnPrimary, btnSecondary, SectionTitle } from './ui';
 
 export interface SeenRule {
@@ -13,6 +15,9 @@ interface Props {
   seenRules: SeenRule[];
   onRuleEnabled: (ruleId: string, enabled: boolean) => void;
   onThreshold: (key: ThresholdKey, value: number) => void;
+  /** What the last scan found on the page, if there is one. */
+  discovered: DiscoveredPatterns | null;
+  onTokens: (tokens: TokenSet | null) => void;
   onReset: () => void;
   onClose: () => void;
 }
@@ -32,7 +37,7 @@ function RuleToggle({ id, label, muted, onChange }: { id: string; label: string;
 }
 
 /** Which rules are on and a few thresholds. Changes apply at once to the scan on screen and are saved in this browser. */
-export function SettingsView({ settings, seenRules, onRuleEnabled, onThreshold, onReset, onClose }: Props) {
+export function SettingsView({ settings, seenRules, onRuleEnabled, onThreshold, discovered, onTokens, onReset, onClose }: Props) {
   const muted = new Set(settings.mutedRules);
   const known = new Set(RULE_CATALOG.map((r) => r.id));
   const extra = new Map<string, string>();
@@ -50,6 +55,8 @@ export function SettingsView({ settings, seenRules, onRuleEnabled, onThreshold, 
         </div>
       </div>
       <p className="text-sm text-fg-2">Changes apply to the scan on screen straight away and are saved in this browser only.</p>
+
+      <TokensSection tokens={settings.tokens} discovered={discovered} onTokens={onTokens} />
 
       <div className="space-y-2">
         <SectionTitle>Thresholds</SectionTitle>
