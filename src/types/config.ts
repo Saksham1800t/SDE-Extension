@@ -162,12 +162,3 @@ export interface Exclusions {
   builtInSignatures: boolean;
 }
 
-export interface Baseline {
-  name: string;
-  urlPattern: string;
-  viewportLabel: 'mobile' | 'tablet' | 'desktop' | 'custom';
-  schemaVersion: number;
-  createdAt: number;
-  score: number;
-  issueKeys: string[]; // dedupeKeys
-}

@@ -6,7 +6,7 @@ _Version 0.1.0. Applies to the extension as built from this repository._
 
 - The extension runs entirely in your browser. There is **no server, no account, no analytics and no telemetry**.
 - It makes **no network requests** of its own. v0.1 has no AI provider integration and no update ping beyond the browser's own extension updates.
-- Page data is processed in memory and discarded when you close DevTools or the side panel, switch tabs, or reload. It is not stored.
+- Page data is processed in memory and discarded when you close DevTools or the side panel, switch tabs, or reload. It is not stored, except for a baseline you choose to save (see below).
 - The only way data leaves your machine is the **Copy Prompt** button, which copies text to your clipboard after you have read and optionally
   edited it. What you paste it into afterward (an AI tool, a ticket) is outside the extension.
 
@@ -34,10 +34,11 @@ Form field values are never read. For password, hidden, one-time-code and credit
 |---|---|---|
 | Per-origin permission grants and the registered content-script entry | Chrome's own permission and scripting stores | Until you revoke the grant |
 | Your settings (`sde-deslop-settings`): which rules are switched off, a few thresholds, and the design tokens (colors, spacing, radii, font sizes) you imported or adopted | `chrome.storage.local` (never `sync`) | Until you remove the extension; written only when you change a setting |
+| Baselines (`sde-deslop-baselines`) you save from the Baseline tab, at most 20: a name you give, the page address (query string and fragment removed), the screen-size label, the score and category scores, and for each finding its rule, severity, confidence, short title and count, plus the component groups' ids and scores. **No selectors, element references, page text or evidence.** | `chrome.storage.local` (never `sync`) | Until you delete the baseline or remove the extension; written only when you press Save baseline |
 | Exclusion list (`uilint.exclusions`), if present | `chrome.storage.local` (never `sync`) | Until you remove the extension; v0.1 only reads it |
 | Scan results, the health report, issue lists | Panel memory | Until the panel closes or you rescan |
 
-No scan results, selectors, page text or screenshots are written to disk by the extension.
+Apart from the baselines above, no scan results, selectors, page text or screenshots are written to disk by the extension.
 
 ## Redaction and the review step
 

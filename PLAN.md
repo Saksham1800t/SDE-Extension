@@ -787,8 +787,8 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 **Exit:** a round trip from issue to prompt to code change to "Verified fixed" works on the Vite + React fixture app.
 
 ### v0.5 — Baselines, regression & reporting
-- Named baselines (per URL pattern and viewport)
-- Regression diff keyed by `dedupeKey`: new, resolved, and changed confidence or severity; cluster drift; category deltas
+- Named baselines (per URL pattern and viewport) (built, Revision 3.11)
+- Regression diff keyed by `dedupeKey`: new, resolved, and changed confidence or severity; cluster drift; category deltas (built, Revision 3.11)
 - Redacted exports as Markdown, JSON (`schemaVersion`), and self-contained HTML
 - **Stretch:** a Next.js integration, if not covered in v0.4
 
@@ -816,6 +816,15 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.11 (from Revision 3.10)
+1. **Baselines and the regression diff (v0.5, first part).** A new **Baseline** tab in the report. "Save baseline" keeps a summary of a finished scan; later scans of the same page at the same screen size are compared with it.
+   - A baseline holds a name, the page address (query and fragment removed; `*` in a stored pattern matches any run of characters), the viewport label, `schemaVersion`, the score and the seven category scores, each failing finding as `{ dedupeKey, ruleId, severity, confidence, title, occurrences }`, and each component group as `{ clusterId, componentType, consistencyScore, totalInstances }`. It holds no selectors, element ids or evidence; a test asserts that. At most 20 are kept (oldest dropped), at most 500 findings each, and storage is read through a sanitizer that drops anything malformed. Stored in `chrome.storage.local` under `sde-deslop-baselines`.
+   - Saving needs a finished scan: the whole page scanned and the accessibility stage done. A partial result would make every later comparison look like a regression or an improvement.
+   - The diff (`src/analyzers/baseline.ts`, pure) matches findings by `dedupeKey` over the failing lists (critical and the rest; needs-review is not compared). It reports new findings, resolved findings, findings whose severity or confidence changed (flagged "worse" when severity rose), category score changes where both sides were scored, and component groups that appeared, disappeared or moved by at least 5 points of consistency. "Regression" means a new finding, a finding that got more severe, or a lower score.
+   - **Recalibration:** when the baseline's `schemaVersion` differs from the report's, scores and category scores are not compared (a notice says so), findings still are, and a lower number alone is never called a regression.
+   - Not built yet: editing a baseline's page pattern (it is saved as the exact page; the matcher already understands `*`), renaming, per-viewport multi-capture, and the exports (Markdown, JSON, HTML) that complete v0.5. The exit criterion "diffs remain stable across recalibration notices" is covered by a unit test of the diff, not by a real recalibration.
+   - `docs/PRIVACY.md` now lists baselines as stored data.
 
 ### Revision 3.10 (from Revision 3.9)
 1. **The eval corpus now covers the card, badge and token rules.** A page's labels file can carry `tokens` (CSS variables, a Tailwind theme or W3C JSON); the eval imports them through the settings screen, as a person would, before reading the findings. Four synthetic pages were added (19 sites): `cards-gallery`, `kanban-board`, `tokens-brand` (five seeded token defects on a compiled stylesheet) and `tokens-clean` (the same tokens used through `var()`, which must give no token finding).

@@ -5,6 +5,7 @@ import { DiscoveryPanel } from './DiscoveryPanel';
 import type { AuditIssue } from '../../../types/audit';
 import { reviewStore } from '../stores/review-store';
 import { buildPrompt } from '../utils/prompt-builder';
+import { BaselinePanel } from './BaselinePanel';
 import { IssueList } from './IssueList';
 import { ScoreHeader } from './ScoreHeader';
 import { SkippedFrames } from './SkippedFrames';
@@ -19,7 +20,7 @@ function Stat({ label, value }: { label: string; value: number }) {
   );
 }
 
-type Tab = 'health' | 'issues' | 'review' | 'components';
+type Tab = 'health' | 'issues' | 'review' | 'components' | 'baseline';
 
 function Banner({ tone, icon, children, testId }: { tone: 'accent' | 'warn' | 'ok'; icon: React.ReactNode; children: React.ReactNode; testId?: string }) {
   const cls = tone === 'warn' ? 'border-warn-line bg-warn-bg text-warn' : tone === 'ok' ? 'border-ok-line bg-ok-bg text-ok' : 'border-accent-line bg-accent-soft text-accent-soft-fg';
@@ -73,6 +74,7 @@ export function HealthReportView({ scan, onIncludeFrame }: { scan: ScanState; on
     { id: 'issues', label: 'Issues', count: failing.length },
     { id: 'review', label: 'Needs review', count: report?.needsReview.length ?? 0 },
     { id: 'components', label: 'Components', count: report?.clusters.length ?? 0 },
+    { id: 'baseline', label: 'Baseline' },
   ];
   const onTabKey = (e: KeyboardEvent, i: number) => {
     const next = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length : null;
@@ -171,6 +173,7 @@ export function HealthReportView({ scan, onIncludeFrame }: { scan: ScanState; on
             {tab === 'issues' && <IssueList mode="issues" issues={failing} onCopyPrompt={reviewPrompt} {...(a11yRunning ? { pendingNote: 'Accessibility checks are still running.' } : viewportOnly ? { pendingNote: 'Only what is on screen has been scanned so far.' } : {})} />}
             {tab === 'review' && <IssueList mode="review" issues={report.needsReview} />}
             {tab === 'components' && <ComponentReport clusters={report.clusters} onCopyCluster={reviewCluster} />}
+            {tab === 'baseline' && <BaselinePanel report={report} complete={status === 'done' && axe.status === 'done' && !result?.partial} />}
           </div>
         )}
       </div>

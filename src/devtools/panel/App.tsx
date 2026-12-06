@@ -10,6 +10,7 @@ import { btnPrimary, btnSecondary, RefreshIcon, SettingsIcon } from './component
 import { overlayStore } from './stores/overlay-store';
 import { reviewStore } from './stores/review-store';
 import { scanStore } from './stores/scan-store';
+import { baselineStore } from './stores/baseline-store';
 import { settingsStore } from './stores/settings-store';
 import { resolveTarget, targetSource, watchActiveTab, type Target } from './target';
 
@@ -133,6 +134,7 @@ export function App() {
   }, []);
 
   useEffect(() => void settingsStore.load(), []);
+  useEffect(() => void baselineStore.load(), []);
   useEffect(() => scanStore.setConfig(resolveConfig(settings)), [settings]);
 
   const ready = gate.granted && gate.registered;
