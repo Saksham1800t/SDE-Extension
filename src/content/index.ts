@@ -125,8 +125,12 @@ if (!globalThis.__uilint) {
   const overlay = createOverlay(document, registry);
   // Only visible in this extension's isolated world, never to the page.
   globalThis.__uilint = { lookup: (id) => registry.lookup(id), overlayState: () => overlay.state() };
-  chrome.runtime.onMessage.addListener((raw: unknown) => {
+  chrome.runtime.onMessage.addListener((raw: unknown, _sender, sendResponse) => {
     if (!isWorkerToContent(raw)) return; // unknown messages are dropped
+    if (raw.kind === 'content/ping') {
+      sendResponse(true);
+      return;
+    }
     // Every frame gets highlight and clear; a frame draws only the elements in its own registry.
     if (raw.kind === 'overlay/highlight') return overlay.show(raw.items, raw.scroll);
     if (raw.kind === 'overlay/clear') return overlay.clear();

@@ -49,6 +49,14 @@ export interface AnalyzeOptions {
   now?: () => number;
 }
 
+/** Frames other origins embed that no scanned frame covers: the origins a person could allow. */
+function skippedFramesOf(frames: readonly FrameSnapshot[]): AuditReport['coverage']['framesSkipped'] {
+  const scanned = new Set(frames.map((f) => f.origin));
+  const seen = new Set<string>();
+  for (const f of frames) for (const o of f.skippedFrames ?? []) if (!scanned.has(o)) seen.add(o);
+  return [...seen].sort().map((origin) => ({ origin, reason: 'not-granted' as const }));
+}
+
 /** What the stylesheet index found across frames; the top frame's custom properties win when a name is defined twice. */
 function pageTokensOf(frames: readonly FrameSnapshot[]): PageTokens {
   const withIndex = frames.filter((f) => f.stylesheets);
@@ -114,7 +122,7 @@ export function analyze(frames: readonly FrameSnapshot[], partial: boolean, opts
     coverage: {
       scannedElements: stats.scannedElements,
       framesScanned: stats.framesScanned,
-      framesSkipped: [],
+      framesSkipped: skippedFramesOf(frames),
       closedShadowRootsScanned: stats.closedShadowRootsScanned,
       excludedSubtrees: stats.excludedSubtrees,
       a11yCoverage: { axeElements: a11y.axeElements, nativeFallbackElements: fallback.checkedElements },

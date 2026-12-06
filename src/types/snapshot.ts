@@ -111,6 +111,8 @@ export interface FrameMeta {
   excludedSubtrees: number;
   /** Set by a viewport pass: true when the page was small enough that the pass covered every element (no "rest" pass is needed). */
   coversPage?: boolean;
+  /** Origins (scheme, host and port only) of <iframe>s this frame could not enter because they belong to another origin. */
+  skippedFrames?: string[];
   /** Present when the stylesheet index ran for this frame. */
   stylesheets?: StylesheetMeta;
 }

@@ -36,8 +36,21 @@ async function registerOrigin(tabId: number, origin: string): Promise<WorkerToPa
     ]);
   }
   // Registration only affects future loads; inject into the current page too (the script guards against doubles).
-  await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: [contentScript] });
+  const injected = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: [contentScript] });
+  // The content script loads its real module asynchronously. Wait until every frame it went into is listening, so a scan that follows reaches them.
+  await Promise.all(injected.map((r) => r.frameId).filter((id) => id !== undefined).map((id) => waitUntilListening(tabId, id)));
   return permissionStatus(origin);
+}
+
+async function waitUntilListening(tabId: number, frameId: number): Promise<void> {
+  for (let attempt = 0; attempt <= FRAME_READY_TRIES; attempt++) {
+    try {
+      if ((await chrome.tabs.sendMessage(tabId, { kind: 'content/ping' } satisfies WorkerToContent, { frameId })) === true) return;
+    } catch {
+      // not listening yet
+    }
+    await new Promise<void>((r) => setTimeout(r, FRAME_READY_MS));
+  }
 }
 
 // Clicking the toolbar icon opens the side panel (and, being a toolbar click, grants `activeTab` for that tab so the panel can see its address).
@@ -48,6 +61,8 @@ chrome.action.onClicked.addListener((tab) => {
   chrome.sidePanel.open({ tabId: tab.id }).catch(() => undefined); // must be called straight from the click (a user gesture)
 });
 
+const FRAME_READY_TRIES = 30;
+const FRAME_READY_MS = 100;
 const NO_RECEIVER = /Receiving end does not exist/i;
 const RECEIVER_RETRIES = 10;
 const RECEIVER_RETRY_MS = 150;

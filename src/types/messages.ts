@@ -47,7 +47,9 @@ export type WorkerToContent =
   | ({ kind: 'scan/request'; requestId: string } & PhaseInfo)
   | ({ kind: 'axe/request'; requestId: string } & PhaseInfo)
   | { kind: 'overlay/highlight'; items: OverlayItem[]; scroll: boolean }
-  | { kind: 'overlay/clear' };
+  | { kind: 'overlay/clear' }
+  /** Answered with `true` once a frame's content script is listening. */
+  | { kind: 'content/ping' };
 
 export type ContentToWorker =
   | { kind: 'scan/chunk'; requestId: string; frameId: number; elements: ElementSnapshot[]; done: boolean; meta?: FrameMeta }
@@ -74,11 +76,13 @@ function isFrameMeta(v: unknown): v is FrameMeta {
     isNum(v.closedShadowRootsScanned) &&
     isNum(v.excludedSubtrees) &&
     (v.coversPage === undefined || isBool(v.coversPage)) &&
-    (v.stylesheets === undefined || isStylesheetMeta(v.stylesheets))
+    (v.stylesheets === undefined || isStylesheetMeta(v.stylesheets)) &&
+    (v.skippedFrames === undefined || (Array.isArray(v.skippedFrames) && v.skippedFrames.length <= MAX_SKIPPED_FRAMES && v.skippedFrames.every((o) => isStr(o) && o.length < 300)))
   );
 }
 
 const MAX_COLOR_VARS = 500;
+const MAX_SKIPPED_FRAMES = 50;
 
 function isStylesheetMeta(v: unknown): boolean {
   if (!isRecord(v) || !isNum(v.rules) || !isNum(v.unreadableSheets) || !isRecord(v.colorVars)) return false;
@@ -179,6 +183,7 @@ export function isWorkerToContent(v: unknown): v is WorkerToContent {
     case 'overlay/highlight':
       return isOverlayItems(v.items) && isBool(v.scroll);
     case 'overlay/clear':
+    case 'content/ping':
       return true;
     default:
       return false;
@@ -200,5 +205,5 @@ export function isContentToWorker(v: unknown): v is ContentToWorker {
 }
 
 export const MESSAGE_KINDS: readonly Kind[] = [
-  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear',
+  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping',
 ];

@@ -46,6 +46,20 @@ describe('viewport-first phase fields', () => {
     expect(isWorkerToContent({ kind: 'axe/request', requestId: 'r', sessionId: {} })).toBe(false);
   });
 
+  it('answers a ping from the service worker', () => {
+    expect(isWorkerToContent({ kind: 'content/ping' })).toBe(true);
+    expect(isPanelToWorker({ kind: 'content/ping' })).toBe(false);
+  });
+
+  it('frame meta accepts skippedFrames only as a short list of strings', () => {
+    const meta = { origin: 'o', url: 'u', context: 'main', viewport: { width: 1, height: 1 }, documentScroll: { scrollWidth: 1, clientWidth: 1 }, closedShadowRootsScanned: 0, excludedSubtrees: 0 };
+    const chunk = (m: unknown) => ({ kind: 'scan/chunk', requestId: 'r', frameId: 0, elements: [], done: true, meta: m });
+    expect(isWorkerToPanel(chunk({ ...meta, skippedFrames: ['http://localhost:3000'] }))).toBe(true);
+    expect(isWorkerToPanel(chunk({ ...meta, skippedFrames: [3] }))).toBe(false);
+    expect(isWorkerToPanel(chunk({ ...meta, skippedFrames: 'http://x' }))).toBe(false);
+    expect(isWorkerToPanel(chunk({ ...meta, skippedFrames: Array.from({ length: 51 }, (_, i) => `http://h${i}`) }))).toBe(false);
+  });
+
   it('frame meta accepts coversPage only as a boolean', () => {
     const meta = { origin: 'o', url: 'u', context: 'main', viewport: { width: 1, height: 1 }, documentScroll: { scrollWidth: 1, clientWidth: 1 }, closedShadowRootsScanned: 0, excludedSubtrees: 0 };
     const chunk = (m: unknown) => ({ kind: 'scan/chunk', requestId: 'r', frameId: 0, elements: [], done: true, meta: m });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { originToPattern } from '../../background/origin-pattern';
 import { resolveConfig } from '../../analyzers/settings';
 import { PORT_NAME, isWorkerToPanel, type PanelToWorker } from '../../types/messages';
 import { HealthReportView } from './components/HealthReportView';
@@ -44,6 +45,30 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
 
   const send = useCallback((m: PanelToWorker) => portRef.current?.postMessage(m), []);
+  // Sites whose frames the person just allowed: when the service worker confirms the registration, the page is scanned again.
+  const frameRegistrations = useRef(new Set<string>());
+  const startScanRef = useRef<() => void>(() => undefined);
+
+  const startScan = useCallback(() => {
+    overlayStore.clear(); // the elements may be gone after a rescan
+    reviewStore.close();
+    scanStore.begin(send, tabIdRef.current);
+  }, [send]);
+  useEffect(() => {
+    startScanRef.current = startScan;
+  }, [startScan]);
+
+  /** permissions.request must run straight from the click, so it comes first; the browser shows its own prompt for a new site. */
+  const includeFrame = useCallback(
+    async (origin: string): Promise<boolean> => {
+      const pattern = originToPattern(origin);
+      if (!pattern || !(await chrome.permissions.request({ origins: [pattern] }))) return false;
+      frameRegistrations.current.add(origin);
+      send({ kind: 'permission/register', tabId: tabIdRef.current, origin });
+      return true;
+    },
+    [send],
+  );
 
   useEffect(() => {
     const source = targetSource();
@@ -56,6 +81,10 @@ export function App() {
           setStatus('connected');
           break;
         case 'permission/status':
+          if (frameRegistrations.current.delete(raw.origin)) {
+            if (raw.registered) startScanRef.current();
+            break;
+          }
           setGate({ origin: raw.origin, granted: raw.granted, registered: raw.registered });
           break;
         case 'scan/chunk':
@@ -153,11 +182,7 @@ export function App() {
               <button
                 type="button"
                 disabled={scanning}
-                onClick={() => {
-                  overlayStore.clear(); // the elements may be gone after a rescan
-                  reviewStore.close();
-                  scanStore.begin(send, tabIdRef.current);
-                }}
+                onClick={startScan}
                 className={btnPrimary}
               >
                 <RefreshIcon size={14} className={scanning ? 'animate-spin' : ''} />
@@ -195,7 +220,7 @@ export function App() {
       {/* Kept mounted while settings are open, so the tab you were on is still there when you come back. */}
       <div className={`${showSettings ? 'hidden' : 'flex'} min-h-0 flex-1 flex-col`}>
         {ready ? (
-          <HealthReportView scan={scan} />
+          <HealthReportView scan={scan} onIncludeFrame={includeFrame} />
         ) : (
           <div className="thin-scroll flex flex-1 flex-col overflow-y-auto p-4">
             <PermissionGate state={gate} onRegister={(origin) => send({ kind: 'permission/register', tabId: tabIdRef.current, origin })} />

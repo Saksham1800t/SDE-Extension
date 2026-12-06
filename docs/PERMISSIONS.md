@@ -48,6 +48,10 @@ The panel shows a **PermissionGate** for the inspected site. Pressing **Enable s
   and no request is made.
 - Without a grant the extension reads nothing from the page.
 
+### Frames from other sites
+
+A frame embedded from another site is not scanned, and the extension does not ask for that site on its own. After a scan the report lists the sites of such frames it could see (the origin from the frame's address, nothing else) with an **Allow and scan** button for each. Pressing it calls `chrome.permissions.request` for that one site, exactly as above; if you approve, the content script is registered for it, injected into the open page's frames, and the page is scanned again. Declining leaves everything as it was.
+
 ### Clipboard
 
 The extension has no clipboard permission. **Copy Prompt** writes through `navigator.clipboard.writeText` (falling back to

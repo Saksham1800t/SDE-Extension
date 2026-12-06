@@ -12,6 +12,8 @@ interface Fx {
   extensionId: string;
   serviceWorker: Worker;
   siteOrigin: string;
+  /** More host patterns pre-granted in the test build (the permission prompt cannot be clicked by automation). Set per file with test.use. */
+  extraHosts: string[];
 }
 
 /**
@@ -20,6 +22,7 @@ interface Fx {
  * fixture origin pre-granted; the prompt itself is covered by the manual checklist.
  */
 export const test = base.extend<Fx>({
+  extraHosts: [[], { option: true }],
   siteOrigin: async ({}, use) => {
     const server: Server = createServer((req, res) => {
       // Serves tests/fixtures/*.html; "/" is a minimal page.
@@ -50,13 +53,13 @@ export const test = base.extend<Fx>({
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
   },
-  context: async ({}, use) => {
+  context: async ({ extraHosts }, use) => {
     const base = mkdtempSync(join(process.env.UILINT_TMP ?? tmpdir(), 'uilint-e2e-'));
     const ext = join(base, 'ext');
     cpSync(resolve('dist'), ext, { recursive: true });
     const manifestPath = join(ext, 'manifest.json');
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
-    manifest.host_permissions = ['http://127.0.0.1/*'];
+    manifest.host_permissions = ['http://127.0.0.1/*', ...extraHosts];
     writeFileSync(manifestPath, JSON.stringify(manifest));
     const context = await chromium.launchPersistentContext(join(base, 'profile'), {
       headless: false,

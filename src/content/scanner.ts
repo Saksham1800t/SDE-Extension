@@ -120,6 +120,19 @@ function frameDocument(frame: HTMLIFrameElement): Document | null {
   }
 }
 
+const MAX_SKIPPED_FRAMES = 50;
+
+/** The origin of an iframe's address when it differs from the page's own: the frame that cannot be entered from here. Only http(s). */
+function crossOriginOf(frame: HTMLIFrameElement, doc: Document): string | null {
+  try {
+    const url = new URL(frame.src, doc.baseURI);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return url.origin === doc.location.origin ? null : url.origin;
+  } catch {
+    return null;
+  }
+}
+
 /** Advance the walker past the current node without entering its children. */
 function nextSkippingChildren(w: TreeWalker): Element | null {
   let n = w.nextSibling();
@@ -180,6 +193,7 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
   let visited = 0;
   let closedShadowRootsScanned = 0;
   let excludedSubtrees = 0;
+  const skippedFrames = new Set<string>();
   const sheetStats: StylesheetMeta = { rules: 0, unreadableSheets: 0, colorVars: {} };
   let usedIndex = false;
 
@@ -273,6 +287,10 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
     if (tag === 'iframe') {
       const inner = frameDocument(el as HTMLIFrameElement);
       if (inner?.documentElement) queue.push({ root: inner, context: 'iframe-same-origin', hostId: id, documentId: id });
+      else if (!inner) {
+        const origin = crossOriginOf(el as HTMLIFrameElement, doc);
+        if (origin) skippedFrames.add(origin); // its own content script scans it when its origin is granted
+      }
     }
   };
 
@@ -361,5 +379,6 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
     excludedSubtrees,
     ...(requested === 'viewport' ? { coversPage: session.coversPage } : {}),
     ...(usedIndex ? { stylesheets: sheetStats } : {}),
+    ...(skippedFrames.size > 0 ? { skippedFrames: [...skippedFrames].slice(0, MAX_SKIPPED_FRAMES) } : {}),
   };
 }

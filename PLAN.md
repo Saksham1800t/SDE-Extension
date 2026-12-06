@@ -762,7 +762,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - Typography and spacing analyzers
 - Card and badge clustering (built, Revision 3.6)
 - Settings: rule toggles and thresholds (built, Revision 3.4); caps and debounce still to do
-- Cross-origin frame grants
+- Cross-origin frame grants (built, Revision 3.9)
 - APCA advisory, if the license is cleared
 
 **Exit:** token findings are labeled with their provenance tier; corpus expanded to 30 sites, with precision targets still met.
@@ -815,6 +815,12 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.9 (from Revision 3.8)
+1. **Cross-origin frame grants (§5.1, §7.2).** A frame from another site was silently left out. Now each frame's content script reports the sites of the cross-origin `<iframe>`s it could not enter (origin only, from the frame's address; http and https only), and the report's `coverage.framesSkipped` lists those sites that no scanned frame covers. The Health tab shows them with an **Allow and scan** button per site. The button calls `chrome.permissions.request` for that one site (the browser shows its own prompt), the service worker registers and injects the content script, waits until every injected frame answers a `content/ping`, and the panel scans again. Nothing is requested on its own, and declining changes nothing.
+   - Why the ping: the content script's real module loads asynchronously, so a scan sent right after injection would miss the new frame.
+   - Test limits: the browser prompt cannot be clicked by automation, so the e2e build has the second site granted in advance and the frame is added after the page's own site is enabled. That covers listing, registration, injection and the rescan; the prompt itself stays on the manual checklist.
+   - `reason` is always `not-granted` for now; a frame that is granted but fails to answer is not distinguished.
 
 ### Revision 3.8 (from Revision 3.7)
 1. **Stylesheet index, tier 2 (§8.2), for colors.** The content script reads the page's own CSSOM (stylesheets and `adoptedStyleSheets`, per document and per shadow root, open or closed) and records which colors an element gets from a plain literal in a rule. Scope is deliberately narrow: `color`, `background-color` and `border-color` only; lengths are not indexed yet. Specifics:

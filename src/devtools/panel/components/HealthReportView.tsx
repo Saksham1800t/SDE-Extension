@@ -7,6 +7,7 @@ import { reviewStore } from '../stores/review-store';
 import { buildPrompt } from '../utils/prompt-builder';
 import { IssueList } from './IssueList';
 import { ScoreHeader } from './ScoreHeader';
+import { SkippedFrames } from './SkippedFrames';
 import { AlertIcon, CheckCircleIcon, ClockIcon, InfoIcon, SectionTitle, StateCard, XCircleIcon } from './ui';
 
 function Stat({ label, value }: { label: string; value: number }) {
@@ -31,7 +32,7 @@ function Banner({ tone, icon, children, testId }: { tone: 'accent' | 'warn' | 'o
 }
 
 /** Renders whatever the analysis worker has so far; partial results are labelled, never hidden. */
-export function HealthReportView({ scan }: { scan: ScanState }) {
+export function HealthReportView({ scan, onIncludeFrame }: { scan: ScanState; onIncludeFrame?: (origin: string) => Promise<boolean> }) {
   const [tab, setTab] = useState<Tab>('health');
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const { status, result, scannedElements, error, axe } = scan;
@@ -157,6 +158,7 @@ export function HealthReportView({ scan }: { scan: ScanState }) {
                     <Stat label="checked by axe-core" value={report.coverage.a11yCoverage.axeElements} />
                   </div>
                 </div>
+                {onIncludeFrame && <SkippedFrames frames={report.coverage.framesSkipped} onInclude={onIncludeFrame} />}
                 {report.coverage.a11yCoverage.nativeFallbackElements > 0 && (
                   <p className="rounded-lg border border-line bg-surface p-3 text-sm text-fg-2" data-testid="fallback-note">
                     {report.coverage.a11yCoverage.nativeFallbackElements} text element{report.coverage.a11yCoverage.nativeFallbackElements === 1 ? '' : 's'} inside closed shadow roots
