@@ -1,6 +1,13 @@
 {
   "kind": "synthetic",
-  "verdicts": [],
+  "verdicts": [
+    {
+      "ruleId": "spacing/off-grid-value",
+      "contains": "header",
+      "verdict": "TP",
+      "note": "header padding of 20px on a page that otherwise uses an 8px grid; a real but minor deviation"
+    }
+  ],
   "id": "ai-landing",
   "stack": "AI-generated landing",
   "viewport": {

@@ -176,7 +176,7 @@ function offScale(textBearing: readonly ElementSnapshot[], cfg: RuleConfig): { i
       ruleId: TYPOGRAPHY_RULES.offScale, category: 'typography', group: 'page', severity: 'info',
       // Few steps make a loose scale, so a size between them is less clearly a mistake.
       confidence: core.length >= 4 ? 'likely' : 'heuristic',
-      title: `${sizes.length} font size${sizes.length === 1 ? '' : 's'} do not fit the page's type scale`,
+      title: `${sizes.length} font size${sizes.length === 1 ? ' does' : 's do'} not fit the page's type scale`,
       explanation: `Most text (${Math.round((covered / total) * 100)}%) uses a consistent scale (${scale}, about ×${round(ratio, 2)} per step). ${elements.length} element${elements.length === 1 ? ' uses' : 's use'} ${sizes.map((s) => `${round(s, 1)}px`).join(', ')} instead, which sit between the steps.`,
       evidence: { scale, ratio: String(round(ratio, 2)), offScaleSizes: sizes.map((s) => `${round(s, 1)}px`).join(', ') },
       elements, currentValue: sizes.map((s) => `${round(s, 1)}px`).join(', '), expectedValue: `a size from the scale: ${scale}`,

@@ -1,6 +1,13 @@
 {
   "kind": "synthetic",
-  "verdicts": [],
+  "verdicts": [
+    {
+      "ruleId": "spacing/off-grid-value",
+      "contains": "ul",
+      "verdict": "TP",
+      "note": "18px list indent on a 4px grid; a real but minor deviation"
+    }
+  ],
   "id": "pricing-cards",
   "stack": "marketing",
   "viewport": {

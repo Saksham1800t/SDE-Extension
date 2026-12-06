@@ -1,6 +1,13 @@
 {
   "kind": "synthetic",
-  "verdicts": [],
+  "verdicts": [
+    {
+      "ruleId": "spacing/off-grid-value",
+      "contains": "figcaption",
+      "verdict": "TP",
+      "note": "6px caption gap on a 4px grid; a real but minor deviation"
+    }
+  ],
   "id": "portfolio",
   "stack": "portfolio",
   "viewport": {

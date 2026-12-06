@@ -115,7 +115,8 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   sliceBudgetMs: 8,
   viewportMarginPx: 200,
   viewportFirstMinElements: 1500,
-  mutedRules: [],
+  // Measured precision below the PLAN §3 target on the eval corpus: it flagged a hand-picked, clean type scale and a caption size. Turn on in settings once it is better.
+  mutedRules: ['typography/off-scale-font-size'],
 };
 
 /** PLAN §12 */
