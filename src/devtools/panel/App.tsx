@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { originToPattern } from '../../background/origin-pattern';
 import { resolveConfig } from '../../analyzers/settings';
 import type { AuditReport } from '../../types/audit';
@@ -12,7 +12,7 @@ import { overlayStore } from './stores/overlay-store';
 import { reviewStore } from './stores/review-store';
 import { scanStore } from './stores/scan-store';
 import { baselineStore } from './stores/baseline-store';
-import { viewportStore } from './stores/viewport-store';
+import { schemeSteps, schemeStore, viewportSteps, viewportStore, type EmulationStore, type EmulationStep } from './stores/emulation-store';
 import { settingsStore } from './stores/settings-store';
 import { resolveTarget, targetSource, watchActiveTab, type Target } from './target';
 
@@ -73,17 +73,14 @@ export function App() {
     [startScan],
   );
 
-  /** The permission request has to come straight from the click, so the store asks for it before anything else. After the run the page is scanned again at its own size. */
-  const runViewports = useCallback(() => {
-    void viewportStore
-      .run({
-        tabId: tabIdRef.current,
-        send,
-        requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }),
-        scan: scanToEnd,
-      })
-      .then(() => startScan());
-  }, [send, scanToEnd, startScan]);
+  /** The permission request has to come straight from the click, so the store asks for it before anything else. After the run the page is scanned again as it really is. */
+  const runEmulation = useCallback(
+    (store: EmulationStore, steps: readonly EmulationStep[]) => {
+      void store.run({ tabId: tabIdRef.current, send, requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }), scan: scanToEnd, steps }).then(() => startScan());
+    },
+    [send, scanToEnd, startScan],
+  );
+  const runViews = useMemo(() => ({ sizes: () => runEmulation(viewportStore, viewportSteps), schemes: () => runEmulation(schemeStore, schemeSteps) }), [runEmulation]);
 
   useEffect(() => {
     startScanRef.current = startScan;
@@ -120,6 +117,7 @@ export function App() {
           break;
         case 'cdp/state':
           viewportStore.onCdpState(raw);
+          schemeStore.onCdpState(raw);
           break;
         case 'scan/chunk':
           scanStore.onChunk(raw);
@@ -150,7 +148,8 @@ export function App() {
       overlayStore.clear();
       reviewStore.close();
       scanStore.reset();
-      viewportStore.reset(); // stops a screen-size run that was in progress; it puts the old page back by itself
+      schemeStore.reset();
+      viewportStore.reset(); // stops a run of either kind that was in progress; it puts the old page back by itself
       overlayStore.bind((m) => port.postMessage(m), next.tabId);
       tabIdRef.current = next.tabId;
       setGate({ origin: next.origin, granted: false, registered: false, needsActivation: next.needsActivation });
@@ -256,7 +255,7 @@ export function App() {
       {/* Kept mounted while settings are open, so the tab you were on is still there when you come back. */}
       <div className={`${showSettings ? 'hidden' : 'flex'} min-h-0 flex-1 flex-col`}>
         {ready ? (
-          <HealthReportView scan={scan} onIncludeFrame={includeFrame} onRunViewports={runViewports} />
+          <HealthReportView scan={scan} onIncludeFrame={includeFrame} onRunViews={runViews} />
         ) : (
           <div className="thin-scroll flex flex-1 flex-col overflow-y-auto p-4">
             <PermissionGate state={gate} onRegister={(origin) => send({ kind: 'permission/register', tabId: tabIdRef.current, origin })} />

@@ -19,6 +19,9 @@ export const VIEWPORT_PRESETS: readonly ViewportPreset[] = [
 export const MIN_VIEWPORT = 200;
 export const MAX_VIEWPORT = 4000;
 
+export type ColorScheme = 'light' | 'dark';
+export const COLOR_SCHEMES: readonly ColorScheme[] = ['light', 'dark'];
+
 /** Why a debugger-based feature did not run. */
 export type CdpFailure = 'conflict' | 'permission' | 'error';
 

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { compareSizes } from '../../src/analyzers/viewport-compare';
-import { createViewportStore } from '../../src/devtools/panel/stores/viewport-store';
+import { createEmulationStore, schemeSteps, viewportSteps } from '../../src/devtools/panel/stores/emulation-store';
 import type { AuditIssue, AuditReport } from '../../src/types/audit';
 import type { PanelToWorker } from '../../src/types/messages';
-import { VIEWPORT_PRESETS } from '../../src/types/viewport';
 
 const issue = (key: string, severity: AuditIssue['severity'] = 'warning'): AuditIssue =>
   ({ dedupeKey: key, ruleId: key.split('::')[0]!, severity, title: `T ${key}`, outcome: 'fail' }) as AuditIssue;
@@ -48,36 +47,44 @@ describe('comparing screen sizes', () => {
 });
 
 /** A service worker that answers every request the way the real one does. */
-function harness(opts: { applied?: (presetId: string) => 'applied' | 'failed' | 'detached' | 'silent'; scan?: (n: number) => AuditReport | null; permission?: boolean } = {}) {
-  const store = createViewportStore();
+function harness(opts: { steps?: typeof viewportSteps; applied?: (presetId: string) => 'applied' | 'failed' | 'detached' | 'silent'; scan?: (n: number) => AuditReport | null; permission?: boolean } = {}) {
+  const store = createEmulationStore();
   const sent: PanelToWorker[] = [];
   let scans = 0;
   const send = (m: PanelToWorker) => {
     sent.push(m);
-    if (m.kind !== 'cdp/emulate') return;
-    const outcome = opts.applied?.(m.preset.id) ?? 'applied';
+    if (m.kind !== 'cdp/emulate' && m.kind !== 'cdp/scheme') return;
+    const id = m.kind === 'cdp/emulate' ? m.preset.id : m.scheme;
+    const outcome = opts.applied?.(id) ?? 'applied';
     if (outcome === 'silent') return;
     queueMicrotask(() =>
       store.onCdpState(
         outcome === 'applied'
-          ? { kind: 'cdp/state', tabId: m.tabId, state: 'applied', presetId: m.preset.id }
+          ? { kind: 'cdp/state', tabId: m.tabId, state: 'applied', presetId: id }
           : outcome === 'detached'
             ? { kind: 'cdp/state', tabId: m.tabId, state: 'detached', message: 'Debugging was cancelled from the browser bar.' }
             : { kind: 'cdp/state', tabId: m.tabId, state: 'failed', failure: 'conflict', message: 'Another debugger is attached.' },
       ),
     );
   };
-  const deps = { tabId: 5, send, requestPermission: async () => opts.permission ?? true, scan: async () => (opts.scan ? opts.scan(++scans) : report(80 + ++scans)), applyTimeoutMs: 50 };
+  const deps = { steps: opts.steps ?? viewportSteps, tabId: 5, send, requestPermission: async () => opts.permission ?? true, scan: async () => (opts.scan ? opts.scan(++scans) : report(80 + ++scans)), applyTimeoutMs: 50 };
   return { store, sent, deps };
 }
 
 describe('running the audit', () => {
+  it('runs the light and dark schemes the same way, through the same session', async () => {
+    const h = harness({ steps: schemeSteps });
+    await h.store.run(h.deps);
+    expect(h.store.getState().results.map((r) => r.step.id)).toEqual(['light', 'dark']);
+    expect(h.sent.map((m) => m.kind)).toEqual(['cdp/scheme', 'cdp/scheme', 'cdp/release']);
+    expect(h.sent[1]).toMatchObject({ kind: 'cdp/scheme', scheme: 'dark', tabId: 5 });
+  });
   it('shows each size, scans it, marks the reports as emulated and always releases the page', async () => {
     const h = harness();
     await h.store.run(h.deps);
     const s = h.store.getState();
     expect(s.status).toBe('done');
-    expect(s.results.map((r) => r.preset.id)).toEqual(VIEWPORT_PRESETS.map((p) => p.id));
+    expect(s.results.map((r) => r.step.id)).toEqual(['mobile', 'tablet', 'desktop']);
     expect(s.results.every((r) => r.report.viewport.emulated)).toBe(true);
     expect(h.sent.map((m) => m.kind)).toEqual(['cdp/emulate', 'cdp/emulate', 'cdp/emulate', 'cdp/release']);
   });
@@ -92,7 +99,7 @@ describe('running the audit', () => {
     await h.store.run(h.deps);
     const s = h.store.getState();
     expect(s).toMatchObject({ status: 'failed', failure: { kind: 'conflict', message: 'Another debugger is attached.' } });
-    expect(s.results.map((r) => r.preset.id)).toEqual(['mobile']);
+    expect(s.results.map((r) => r.step.id)).toEqual(['mobile']);
     expect(h.sent.at(-1)).toMatchObject({ kind: 'cdp/release', tabId: 5 });
   });
   it('treats a cancel from the browser bar as a cancellation', async () => {

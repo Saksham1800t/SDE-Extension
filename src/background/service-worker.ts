@@ -30,12 +30,13 @@ function cdp(): ReturnType<typeof createCdpManager> {
   return cdpManager;
 }
 
-async function emulate(msg: Extract<PanelToWorker, { kind: 'cdp/emulate' }>, port: chrome.runtime.Port): Promise<WorkerToPanel> {
+async function emulate(msg: Extract<PanelToWorker, { kind: 'cdp/emulate' | 'cdp/scheme' }>, port: chrome.runtime.Port): Promise<WorkerToPanel> {
   if (!debuggerApi()) return { kind: 'cdp/state', tabId: msg.tabId, state: 'failed', failure: 'permission', message: 'The debugger permission has not been granted.' };
   cdpOwner.set(msg.tabId, port);
   try {
-    await cdp().emulate(msg.tabId, msg.preset);
-    return { kind: 'cdp/state', tabId: msg.tabId, state: 'applied', presetId: msg.preset.id };
+    if (msg.kind === 'cdp/emulate') await cdp().emulate(msg.tabId, msg.preset);
+    else await cdp().setColorScheme(msg.tabId, msg.scheme);
+    return { kind: 'cdp/state', tabId: msg.tabId, state: 'applied', presetId: msg.kind === 'cdp/emulate' ? msg.preset.id : msg.scheme };
   } catch (e) {
     cdpOwner.delete(msg.tabId);
     const failure = e instanceof CdpError ? e.failure : 'error';
@@ -159,6 +160,7 @@ async function handle(msg: PanelToWorker, port: chrome.runtime.Port): Promise<Wo
     case 'overlay/clear':
       return forwardToFrames(msg.tabId, { kind: 'overlay/clear' });
     case 'cdp/emulate':
+    case 'cdp/scheme':
       return emulate(msg, port);
     case 'cdp/release':
       return releaseTab(msg.tabId);

@@ -89,3 +89,13 @@ describe('debugger messages', () => {
     expect(isWorkerToPanel({ kind: 'cdp/state', tabId: 1, state: 'failed', failure: 'nope' })).toBe(false);
   });
 });
+
+describe('color scheme messages', () => {
+  it('accepts light and dark, and nothing else', () => {
+    expect(isPanelToWorker({ kind: 'cdp/scheme', tabId: 1, scheme: 'dark' })).toBe(true);
+    expect(isPanelToWorker({ kind: 'cdp/scheme', tabId: 1, scheme: 'light' })).toBe(true);
+    expect(isPanelToWorker({ kind: 'cdp/scheme', tabId: 1, scheme: 'sepia' })).toBe(false);
+    expect(isPanelToWorker({ kind: 'cdp/scheme', tabId: 1 })).toBe(false);
+    expect(isPanelToWorker({ kind: 'cdp/scheme', tabId: 'x', scheme: 'dark' })).toBe(false);
+  });
+});

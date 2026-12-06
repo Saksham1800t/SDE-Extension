@@ -3,7 +3,8 @@
 // A session is kept between the steps of one feature (the panel asks for one screen size after another), so everything here is
 // built to end it: `release` always detaches, a failure during a step releases, the panel going away releases, and a timer
 // releases a session nobody finished. Written against a small interface so it can be tested without a browser.
-import type { CdpFailure, ViewportPreset } from '../types/viewport';
+import type { CdpFailure, ColorScheme, ViewportPreset } from '../types/viewport';
+import { COLOR_SCHEMES } from '../types/viewport';
 import { MAX_VIEWPORT, MIN_VIEWPORT } from '../types/viewport';
 
 export interface DebuggerTarget {
@@ -80,7 +81,10 @@ const REAL_TIMERS: CdpTimers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h)
 export function createCdpManager(api: DebuggerApi | undefined, hooks: CdpHooks, timers: CdpTimers = REAL_TIMERS) {
   interface Session {
     timer: unknown;
-    emulating: boolean;
+    /** A screen-size override is in place. */
+    sized: boolean;
+    /** A color-scheme override is in place. */
+    media: boolean;
   }
   const sessions = new Map<number, Session>();
 
@@ -108,7 +112,7 @@ export function createCdpManager(api: DebuggerApi | undefined, hooks: CdpHooks, 
       throw describeAttachError(e);
     }
     const timer = timers.set(() => void release(tabId), SESSION_MAX_MS);
-    sessions.set(tabId, { timer, emulating: false });
+    sessions.set(tabId, { timer, sized: false, media: false });
   }
 
   /** Puts the page back and ends the session. Detaches whatever happens to the commands before it. */
@@ -127,12 +131,12 @@ export function createCdpManager(api: DebuggerApi | undefined, hooks: CdpHooks, 
     timers.clear(s.timer);
     sessions.delete(tabId);
     try {
-      if (s.emulating) {
-        await api!.sendCommand({ tabId }, 'Emulation.clearDeviceMetricsOverride');
-        await api!.sendCommand({ tabId }, 'Emulation.setTouchEmulationEnabled', { enabled: false });
+      // Each is undone on its own, so one failing does not leave the other in place.
+      if (s.sized) {
+        await api!.sendCommand({ tabId }, 'Emulation.clearDeviceMetricsOverride').catch(() => undefined);
+        await api!.sendCommand({ tabId }, 'Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => undefined);
       }
-    } catch {
-      // the page may be gone; detaching below ends emulation on its own
+      if (s.media) await api!.sendCommand({ tabId }, 'Emulation.setEmulatedMedia', { features: [] }).catch(() => undefined);
     } finally {
       try {
         await api!.detach({ tabId });
@@ -148,7 +152,7 @@ export function createCdpManager(api: DebuggerApi | undefined, hooks: CdpHooks, 
     await open(tabId);
     try {
       const s = sessions.get(tabId)!;
-      s.emulating = true; // from here on, release has something to undo
+      s.sized = true; // from here on, release has something to undo
       await send(tabId, 'Emulation.setDeviceMetricsOverride', { width: preset.width, height: preset.height, deviceScaleFactor: preset.deviceScaleFactor, mobile: preset.mobile });
       await send(tabId, 'Emulation.setTouchEmulationEnabled', { enabled: preset.mobile, maxTouchPoints: preset.mobile ? 5 : 1 });
       await send(tabId, 'Runtime.evaluate', { expression: SETTLE_EXPRESSION, awaitPromise: true, returnByValue: true });
@@ -158,8 +162,24 @@ export function createCdpManager(api: DebuggerApi | undefined, hooks: CdpHooks, 
     }
   }
 
+  /** Shows the page with this color scheme preferred and waits until it has settled. The session stays open for the next one. */
+  async function setColorScheme(tabId: number, scheme: ColorScheme): Promise<void> {
+    if (!COLOR_SCHEMES.includes(scheme)) throw new CdpError('error', 'That color scheme is not supported.');
+    await open(tabId);
+    try {
+      const s = sessions.get(tabId)!;
+      s.media = true;
+      await send(tabId, 'Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      await send(tabId, 'Runtime.evaluate', { expression: SETTLE_EXPRESSION, awaitPromise: true, returnByValue: true });
+    } catch (e) {
+      await release(tabId);
+      throw e instanceof CdpError ? e : new CdpError('error', `The color scheme could not be applied: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
   return {
     emulate,
+    setColorScheme,
     release,
     /** Ends every session, for when the panel goes away. */
     async releaseAll(): Promise<void> {

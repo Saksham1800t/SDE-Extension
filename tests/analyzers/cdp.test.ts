@@ -186,3 +186,47 @@ describe('screen sizes', () => {
     expect(SETTLE_EXPRESSION).toContain('300');
   });
 });
+
+describe('color schemes', () => {
+  it('prefers the scheme, waits for the page to settle, and keeps the session for the next one', async () => {
+    const f = fake();
+    const m = createCdpManager(f.api, hooks(), fakeTimers());
+    await m.setColorScheme(7, 'dark');
+    expect(f.log).toEqual(['attach 7', 'Emulation.setEmulatedMedia', 'Runtime.evaluate']);
+    await m.setColorScheme(7, 'light');
+    expect(f.log.filter((l) => l.startsWith('attach'))).toHaveLength(1);
+    expect(m.isOpen(7)).toBe(true);
+  });
+  it('clears the preference, and only that, when released', async () => {
+    const f = fake();
+    const m = createCdpManager(f.api, hooks(), fakeTimers());
+    await m.setColorScheme(7, 'dark');
+    f.log.length = 0;
+    await m.release(7);
+    expect(f.log).toEqual(['Emulation.setEmulatedMedia', 'detach 7']); // no screen-size override was set, so none is cleared
+  });
+  it('undoes both a screen size and a color scheme, and still detaches when one undo fails', async () => {
+    const f = fake({ failOn: 'Emulation.clearDeviceMetricsOverride' });
+    const m = createCdpManager(f.api, hooks(), fakeTimers());
+    await m.emulate(7, MOBILE);
+    await m.setColorScheme(7, 'dark');
+    f.log.length = 0;
+    await m.release(7);
+    expect(f.log).toEqual(['Emulation.clearDeviceMetricsOverride', 'Emulation.setTouchEmulationEnabled', 'Emulation.setEmulatedMedia', 'detach 7']);
+  });
+  it('ends the session when applying it fails, and refuses an unknown scheme without attaching', async () => {
+    const f = fake({ failOn: 'Emulation.setEmulatedMedia' });
+    const m = createCdpManager(f.api, hooks(), fakeTimers());
+    await expect(m.setColorScheme(7, 'dark')).rejects.toMatchObject({ failure: 'error' });
+    expect(f.log.at(-1)).toBe('detach 7');
+    const g = fake();
+    const n = createCdpManager(g.api, hooks(), fakeTimers());
+    await expect(n.setColorScheme(7, 'sepia' as 'dark')).rejects.toBeInstanceOf(CdpError);
+    expect(g.log).toEqual([]);
+  });
+  it('names a conflict the same way', async () => {
+    const f = fake({ attach: () => new Error('Another debugger is already attached to the tab with id: 7.') });
+    const m = createCdpManager(f.api, hooks(), fakeTimers());
+    await expect(m.setColorScheme(7, 'dark')).rejects.toMatchObject({ failure: 'conflict' });
+  });
+});

@@ -772,7 +772,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - **Day-1 spike:** element ↔ CDP node mapping (§7.3) on Chrome and Edge
 - Session manager with conflict handling (built, Revision 3.13)
 - Multi-viewport audit (built, Revision 3.13)
-- Interaction-state and dark-mode audit (§8.7b)
+- Interaction-state and dark-mode audit (§8.7b) (dark mode built, Revision 3.14; forced states still to do)
 - Tier 1 matched-style provenance
 - Interactive keyboard check (Tab walk, focus ring, traps, obscured focus, listener inspection)
 - Guarded activation testing on dev origins only
@@ -816,6 +816,13 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.14 (from Revision 3.13)
+1. **Light and dark audit (v0.3, §8.7b).** The **Sizes** tab became **Views** and has two sections: screen sizes (unchanged) and "Light and dark". The second shows the page with `prefers-color-scheme` light and then dark (`Emulation.setEmulatedMedia`), scans each fully, and compares them with the same table and the same "only in some" list, so text that is readable in one scheme and not the other is listed with where it fails.
+   - The session manager tracks which overrides it set (size, touch, media) and undoes each on its own when released, so one failing does not leave another in place; a conflict, a failed step, a cancel from the browser bar and the panel closing end it exactly as for sizes. One run at a time across both sections.
+   - The panel's run store is now generic over steps (`stores/emulation-store.ts`): a step is an id, a label and the message to send. Sizes and schemes are two lists of steps and two stores; `cdp/scheme` is the one new message.
+   - What it does not do: `prefers-reduced-motion` and `forced-colors` smoke checks (named as optional in §8.7b), and the forced `:hover` / `:focus-visible` / `:active` states, which need the element-to-node mapping spike first. Both remain to do in v0.3. A scheme run does not change the page's own setting: the preference is cleared when the run ends, so a page the person had forced into dark through DevTools rendering emulation would be reset (same limit as device mode).
+   - Tests: session manager (apply, settle, partial undo, conflicts), message guards, the generic run store with the scheme steps, and an e2e run on a fixture whose text is hard to read only in dark (`dark-mode.html`), checking the finding is "in Dark, not in Light", the preference is restored and nothing stays attached.
 
 ### Revision 3.13 (from Revision 3.12)
 1. **Debugger sessions and the multi-viewport audit (v0.3, first part; §7.3, §8.7).** A new **Sizes** tab runs the page at Mobile 375×812 @3x (mobile, touch), Tablet 768×1024 @2x and Desktop 1440×900 @1x, scans each fully (accessibility included) and compares them: a score table and the findings that appear at some sizes and not others, with where they do and do not. After the run the page is scanned again at its own size, so the main report is the real page.

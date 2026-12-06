@@ -1,7 +1,7 @@
 // PLAN §5.1: typed discriminated union, validated at runtime. Unknown messages are dropped.
 import type { AxeMeta, AxeRuleSlice } from './a11y';
 import type { ElementSnapshot, FrameMeta } from './snapshot';
-import { MAX_VIEWPORT, MIN_VIEWPORT, type CdpFailure, type CdpState, type ViewportPreset } from './viewport';
+import { COLOR_SCHEMES, MAX_VIEWPORT, MIN_VIEWPORT, type CdpFailure, type CdpState, type ColorScheme, type ViewportPreset } from './viewport';
 
 export const PORT_NAME = 'uilint-panel';
 
@@ -37,6 +37,8 @@ export type PanelToWorker =
   | { kind: 'overlay/clear'; tabId: number }
   /** Show the page at this screen size through the debugger (PLAN §8.7). The session stays open until `cdp/release`. */
   | { kind: 'cdp/emulate'; tabId: number; preset: ViewportPreset }
+  /** Show the page with this color scheme preferred (PLAN §8.7b), through the same session. */
+  | { kind: 'cdp/scheme'; tabId: number; scheme: ColorScheme }
   | { kind: 'cdp/release'; tabId: number };
 
 export type WorkerToPanel =
@@ -164,6 +166,8 @@ export function isPanelToWorker(v: unknown): v is PanelToWorker {
       return isNum(v.tabId);
     case 'cdp/emulate':
       return isNum(v.tabId) && isPreset(v.preset);
+    case 'cdp/scheme':
+      return isNum(v.tabId) && COLOR_SCHEMES.includes(v.scheme as ColorScheme);
     case 'cdp/release':
       return isNum(v.tabId);
     default:
@@ -229,5 +233,5 @@ export function isContentToWorker(v: unknown): v is ContentToWorker {
 }
 
 export const MESSAGE_KINDS: readonly Kind[] = [
-  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/release', 'cdp/state',
+  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state',
 ];

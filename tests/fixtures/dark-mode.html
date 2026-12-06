@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><meta name="color-scheme" content="light dark" /><title>dark mode</title>
+<style>
+  body { margin: 0; padding: 24px; font: 16px/1.5 sans-serif; background: #ffffff; color: #111111; }
+  .note { color: #1a1a1a; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #1c1c1c; }
+    .note { color: #3a3a3a; } /* barely readable on the dark background */
+  }
+</style></head>
+<body><main><h1>Dark mode fixture</h1><p class="note">This note is readable on white and hard to read on dark.</p></main></body>
+</html>

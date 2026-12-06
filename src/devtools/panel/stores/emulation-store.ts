@@ -1,20 +1,31 @@
-// The multi-viewport audit (PLAN §8.7), as seen from the panel. For each screen size: ask the service worker to show the page at that
-// size through the debugger, scan it, keep the report. The page is always put back and the debugger detached at the end, however the
-// run ends (finished, failed, cancelled from the browser's debugging bar, or the panel closed).
+// Audits of one page in several emulated conditions (PLAN §8.7 screen sizes, §8.7b color schemes), as seen from the panel. For each
+// step: ask the service worker to show the page that way through the debugger, scan it, keep the report. The page is always put back
+// and the debugger detached at the end, however the run ends (finished, failed, cancelled from the browser's debugging bar, or the
+// panel closed).
 import type { AuditReport } from '../../../types/audit';
 import type { PanelToWorker, WorkerToPanel } from '../../../types/messages';
-import { VIEWPORT_PRESETS, type CdpFailure, type ViewportPreset } from '../../../types/viewport';
+import { COLOR_SCHEMES, VIEWPORT_PRESETS, type CdpFailure } from '../../../types/viewport';
 
-export interface ViewportResult {
-  preset: ViewportPreset;
+/** One condition to audit under: a screen size, a color scheme. */
+export interface EmulationStep {
+  id: string;
+  label: string;
+  request: (tabId: number) => PanelToWorker;
+}
+
+export interface StepResult {
+  step: Pick<EmulationStep, 'id' | 'label'>;
   report: AuditReport;
 }
 
-export interface ViewportRun {
+export const viewportSteps: readonly EmulationStep[] = VIEWPORT_PRESETS.map((preset) => ({ id: preset.id, label: preset.label, request: (tabId) => ({ kind: 'cdp/emulate', tabId, preset }) }));
+export const schemeSteps: readonly EmulationStep[] = COLOR_SCHEMES.map((scheme) => ({ id: scheme, label: scheme === 'dark' ? 'Dark' : 'Light', request: (tabId) => ({ kind: 'cdp/scheme', tabId, scheme }) }));
+
+export interface EmulationRun {
   status: 'idle' | 'running' | 'done' | 'failed';
   /** The size being scanned now. */
   current: string | null;
-  results: ViewportResult[];
+  results: StepResult[];
   failure: { kind: CdpFailure | 'cancelled' | 'scan'; message: string } | null;
 }
 
@@ -27,27 +38,27 @@ export interface RunDeps {
   requestPermission: () => Promise<boolean>;
   /** Scans the page as it looks now and resolves with the finished report, or null when the scan failed. */
   scan: () => Promise<AuditReport | null>;
-  presets?: readonly ViewportPreset[];
+  steps: readonly EmulationStep[];
   /** How long to wait for the service worker to say a size has been applied. */
   applyTimeoutMs?: number;
 }
 
-const IDLE: ViewportRun = { status: 'idle', current: null, results: [], failure: null };
+const IDLE: EmulationRun = { status: 'idle', current: null, results: [], failure: null };
 
-export function createViewportStore() {
-  let state: ViewportRun = IDLE;
+export function createEmulationStore() {
+  let state: EmulationRun = IDLE;
   const listeners = new Set<() => void>();
   let waiting: ((m: CdpStateMsg) => void) | null = null;
   let detachedMessage: string | null = null;
   let cancelled = false;
   let starting = false;
-  const set = (next: ViewportRun) => {
+  const set = (next: EmulationRun) => {
     state = next;
     listeners.forEach((l) => l());
   };
 
   const store = {
-    getState: (): ViewportRun => state,
+    getState: (): EmulationRun => state,
     subscribe(l: () => void): () => void {
       listeners.add(l);
       return () => listeners.delete(l);
@@ -85,8 +96,8 @@ export function createViewportStore() {
       detachedMessage = null;
       cancelled = false;
       set({ status: 'running', current: null, results: [], failure: null });
-      const results: ViewportResult[] = [];
-      let failure: ViewportRun['failure'] = null;
+      const results: StepResult[] = [];
+      let failure: EmulationRun['failure'] = null;
       const waitFor = (ms: number) =>
         new Promise<CdpStateMsg | null>((resolve) => {
           const timer = setTimeout(() => {
@@ -100,18 +111,18 @@ export function createViewportStore() {
         });
 
       try {
-        for (const preset of deps.presets ?? VIEWPORT_PRESETS) {
+        for (const step of deps.steps) {
           if (cancelled) break;
-          set({ status: 'running', current: preset.id, results: [...results], failure: null });
+          set({ status: 'running', current: step.id, results: [...results], failure: null });
           const reply = waitFor(deps.applyTimeoutMs ?? 30_000);
-          deps.send({ kind: 'cdp/emulate', tabId: deps.tabId, preset });
+          deps.send(step.request(deps.tabId));
           const applied = await reply;
           if (!applied) {
-            failure = { kind: 'error', message: 'The browser did not answer when asked to resize the page.' };
+            failure = { kind: 'error', message: 'The browser did not answer when asked to change how the page is shown.' };
             break;
           }
           if (applied.state !== 'applied') {
-            failure = applied.state === 'detached' ? { kind: 'cancelled', message: applied.message ?? 'Debugging ended.' } : { kind: applied.failure ?? 'error', message: applied.message ?? 'The page could not be resized.' };
+            failure = applied.state === 'detached' ? { kind: 'cancelled', message: applied.message ?? 'Debugging ended.' } : { kind: applied.failure ?? 'error', message: applied.message ?? 'The page could not be changed.' };
             break;
           }
           const report = await deps.scan();
@@ -121,10 +132,10 @@ export function createViewportStore() {
             break;
           }
           if (!report) {
-            failure = { kind: 'scan', message: `The scan at ${preset.label} did not finish.` };
+            failure = { kind: 'scan', message: `The scan for “${step.label}” did not finish.` };
             break;
           }
-          results.push({ preset, report: { ...report, viewport: { ...report.viewport, emulated: true } } });
+          results.push({ step: { id: step.id, label: step.label }, report: { ...report, viewport: { ...report.viewport, emulated: true } } });
         }
       } finally {
         // Always: put the page back and end the session.
@@ -137,5 +148,6 @@ export function createViewportStore() {
   return store;
 }
 
-export type ViewportStore = ReturnType<typeof createViewportStore>;
-export const viewportStore: ViewportStore = createViewportStore();
+export type EmulationStore = ReturnType<typeof createEmulationStore>;
+export const viewportStore: EmulationStore = createEmulationStore();
+export const schemeStore: EmulationStore = createEmulationStore();
