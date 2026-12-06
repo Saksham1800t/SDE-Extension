@@ -1,6 +1,7 @@
 // PLAN §5.1: typed discriminated union, validated at runtime. Unknown messages are dropped.
 import type { AxeMeta, AxeRuleSlice } from './a11y';
 import type { ElementSnapshot, FrameMeta } from './snapshot';
+import { MAX_VIEWPORT, MIN_VIEWPORT, type CdpFailure, type CdpState, type ViewportPreset } from './viewport';
 
 export const PORT_NAME = 'uilint-panel';
 
@@ -33,7 +34,10 @@ export type PanelToWorker =
   | ({ kind: 'scan/start'; tabId: number; requestId: string } & PhaseInfo)
   | ({ kind: 'axe/start'; tabId: number; requestId: string } & PhaseInfo)
   | { kind: 'overlay/highlight'; tabId: number; items: OverlayItem[]; scroll: boolean }
-  | { kind: 'overlay/clear'; tabId: number };
+  | { kind: 'overlay/clear'; tabId: number }
+  /** Show the page at this screen size through the debugger (PLAN §8.7). The session stays open until `cdp/release`. */
+  | { kind: 'cdp/emulate'; tabId: number; preset: ViewportPreset }
+  | { kind: 'cdp/release'; tabId: number };
 
 export type WorkerToPanel =
   | { kind: 'pong'; at: number }
@@ -41,7 +45,8 @@ export type WorkerToPanel =
   | { kind: 'scan/progress'; requestId: string; frameId: number; scanned: number }
   | { kind: 'scan/chunk'; requestId: string; frameId: number; elements: ElementSnapshot[]; done: boolean; meta?: FrameMeta }
   | { kind: 'axe/chunk'; requestId: string; frameId: number; rules: AxeRuleSlice[]; done: boolean; meta?: AxeMeta; error?: string }
-  | { kind: 'error'; message: string; requestId?: string };
+  | { kind: 'error'; message: string; requestId?: string }
+  | { kind: 'cdp/state'; tabId: number; state: CdpState; presetId?: string; failure?: CdpFailure; message?: string };
 
 export type WorkerToContent =
   | ({ kind: 'scan/request'; requestId: string } & PhaseInfo)
@@ -130,6 +135,14 @@ function isOverlayItems(v: unknown): v is OverlayItem[] {
   return Array.isArray(v) && v.length <= MAX_OVERLAY_ITEMS && v.every(isOverlayItem);
 }
 
+const CDP_STATES = new Set(['applied', 'released', 'detached', 'failed']);
+const CDP_FAILURES = new Set(['conflict', 'permission', 'error']);
+
+function isPreset(v: unknown): v is ViewportPreset {
+  const inRange = (n: unknown) => isNum(n) && n >= MIN_VIEWPORT && n <= MAX_VIEWPORT;
+  return isRecord(v) && isStr(v.id) && v.id.length <= 40 && isStr(v.label) && v.label.length <= 80 && inRange(v.width) && inRange(v.height) && isNum(v.deviceScaleFactor) && v.deviceScaleFactor >= 1 && v.deviceScaleFactor <= 4 && isBool(v.mobile);
+}
+
 function isPhaseInfo(v: Record<string, unknown>): boolean {
   return (v.phase === undefined || v.phase === 'viewport' || v.phase === 'rest') && (v.sessionId === undefined || (isStr(v.sessionId) && v.sessionId.length <= 100));
 }
@@ -148,6 +161,10 @@ export function isPanelToWorker(v: unknown): v is PanelToWorker {
     case 'overlay/highlight':
       return isNum(v.tabId) && isOverlayItems(v.items) && isBool(v.scroll);
     case 'overlay/clear':
+      return isNum(v.tabId);
+    case 'cdp/emulate':
+      return isNum(v.tabId) && isPreset(v.preset);
+    case 'cdp/release':
       return isNum(v.tabId);
     default:
       return false;
@@ -169,6 +186,13 @@ export function isWorkerToPanel(v: unknown): v is WorkerToPanel {
       return isAxeChunk(v);
     case 'error':
       return isStr(v.message) && (v.requestId === undefined || isStr(v.requestId));
+    case 'cdp/state':
+      return (
+        isNum(v.tabId) && CDP_STATES.has(v.state as string) &&
+        (v.presetId === undefined || (isStr(v.presetId) && v.presetId.length <= 40)) &&
+        (v.failure === undefined || CDP_FAILURES.has(v.failure as string)) &&
+        (v.message === undefined || (isStr(v.message) && v.message.length <= 500))
+      );
     default:
       return false;
   }
@@ -205,5 +229,5 @@ export function isContentToWorker(v: unknown): v is ContentToWorker {
 }
 
 export const MESSAGE_KINDS: readonly Kind[] = [
-  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping',
+  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/release', 'cdp/state',
 ];

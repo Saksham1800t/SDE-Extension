@@ -14,6 +14,8 @@ interface Fx {
   siteOrigin: string;
   /** More host patterns pre-granted in the test build (the permission prompt cannot be clicked by automation). Set per file with test.use. */
   extraHosts: string[];
+  /** Permissions granted in advance in the test build (the debugger permission prompt cannot be clicked by automation either). */
+  extraPermissions: string[];
 }
 
 /**
@@ -23,6 +25,7 @@ interface Fx {
  */
 export const test = base.extend<Fx>({
   extraHosts: [[], { option: true }],
+  extraPermissions: [[], { option: true }],
   siteOrigin: async ({}, use) => {
     const server: Server = createServer((req, res) => {
       // Serves tests/fixtures/*.html; "/" is a minimal page.
@@ -53,13 +56,14 @@ export const test = base.extend<Fx>({
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
   },
-  context: async ({ extraHosts }, use) => {
+  context: async ({ extraHosts, extraPermissions }, use) => {
     const base = mkdtempSync(join(process.env.UILINT_TMP ?? tmpdir(), 'uilint-e2e-'));
     const ext = join(base, 'ext');
     cpSync(resolve('dist'), ext, { recursive: true });
     const manifestPath = join(ext, 'manifest.json');
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
     manifest.host_permissions = ['http://127.0.0.1/*', ...extraHosts];
+    if (extraPermissions.length) manifest.permissions = [...((manifest.permissions as string[] | undefined) ?? []), ...extraPermissions];
     writeFileSync(manifestPath, JSON.stringify(manifest));
     const context = await chromium.launchPersistentContext(join(base, 'profile'), {
       headless: false,

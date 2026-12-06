@@ -68,3 +68,24 @@ describe('viewport-first phase fields', () => {
     expect(isWorkerToPanel(chunk({ ...meta, coversPage: 'yes' }))).toBe(false);
   });
 });
+
+describe('debugger messages', () => {
+  const preset = { id: 'mobile', label: 'Mobile', width: 375, height: 812, deviceScaleFactor: 3, mobile: true };
+  it('accepts a screen size within range and a release', () => {
+    expect(isPanelToWorker({ kind: 'cdp/emulate', tabId: 1, preset })).toBe(true);
+    expect(isPanelToWorker({ kind: 'cdp/release', tabId: 1 })).toBe(true);
+  });
+  it('refuses sizes outside what the browser should be asked for, and malformed presets', () => {
+    for (const bad of [{ width: 10 }, { width: 99999 }, { height: Number.NaN }, { deviceScaleFactor: 0 }, { deviceScaleFactor: 9 }, { mobile: 'yes' }, { id: 'x'.repeat(50) }]) {
+      expect(isPanelToWorker({ kind: 'cdp/emulate', tabId: 1, preset: { ...preset, ...bad } })).toBe(false);
+    }
+    expect(isPanelToWorker({ kind: 'cdp/emulate', tabId: 1 })).toBe(false);
+    expect(isPanelToWorker({ kind: 'cdp/emulate', tabId: 'x', preset })).toBe(false);
+  });
+  it('reads the state the worker reports back', () => {
+    expect(isWorkerToPanel({ kind: 'cdp/state', tabId: 1, state: 'applied', presetId: 'mobile' })).toBe(true);
+    expect(isWorkerToPanel({ kind: 'cdp/state', tabId: 1, state: 'failed', failure: 'conflict', message: 'busy' })).toBe(true);
+    expect(isWorkerToPanel({ kind: 'cdp/state', tabId: 1, state: 'weird' })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/state', tabId: 1, state: 'failed', failure: 'nope' })).toBe(false);
+  });
+});

@@ -10,6 +10,7 @@ import { ExportSection } from './ExportSection';
 import { IssueList } from './IssueList';
 import { ScoreHeader } from './ScoreHeader';
 import { SkippedFrames } from './SkippedFrames';
+import { ViewportsPanel } from './ViewportsPanel';
 import { AlertIcon, CheckCircleIcon, ClockIcon, InfoIcon, SectionTitle, StateCard, XCircleIcon } from './ui';
 
 function Stat({ label, value }: { label: string; value: number }) {
@@ -21,7 +22,7 @@ function Stat({ label, value }: { label: string; value: number }) {
   );
 }
 
-type Tab = 'health' | 'issues' | 'review' | 'components' | 'baseline';
+type Tab = 'health' | 'issues' | 'review' | 'components' | 'viewports' | 'baseline';
 
 function Banner({ tone, icon, children, testId }: { tone: 'accent' | 'warn' | 'ok'; icon: React.ReactNode; children: React.ReactNode; testId?: string }) {
   const cls = tone === 'warn' ? 'border-warn-line bg-warn-bg text-warn' : tone === 'ok' ? 'border-ok-line bg-ok-bg text-ok' : 'border-accent-line bg-accent-soft text-accent-soft-fg';
@@ -34,7 +35,7 @@ function Banner({ tone, icon, children, testId }: { tone: 'accent' | 'warn' | 'o
 }
 
 /** Renders whatever the analysis worker has so far; partial results are labelled, never hidden. */
-export function HealthReportView({ scan, onIncludeFrame }: { scan: ScanState; onIncludeFrame?: (origin: string) => Promise<boolean> }) {
+export function HealthReportView({ scan, onIncludeFrame, onRunViewports }: { scan: ScanState; onIncludeFrame?: (origin: string) => Promise<boolean>; onRunViewports?: () => void }) {
   const [tab, setTab] = useState<Tab>('health');
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const { status, result, scannedElements, error, axe } = scan;
@@ -76,6 +77,7 @@ export function HealthReportView({ scan, onIncludeFrame }: { scan: ScanState; on
     { id: 'issues', label: 'Issues', count: failing.length },
     { id: 'review', label: 'Needs review', count: report?.needsReview.length ?? 0 },
     { id: 'components', label: 'Components', count: report?.clusters.length ?? 0 },
+    ...(onRunViewports ? [{ id: 'viewports' as const, label: 'Sizes' }] : []),
     { id: 'baseline', label: 'Baseline' },
   ];
   const onTabKey = (e: KeyboardEvent, i: number) => {
@@ -176,6 +178,7 @@ export function HealthReportView({ scan, onIncludeFrame }: { scan: ScanState; on
             {tab === 'issues' && <IssueList mode="issues" issues={failing} onCopyPrompt={reviewPrompt} {...(a11yRunning ? { pendingNote: 'Accessibility checks are still running.' } : viewportOnly ? { pendingNote: 'Only what is on screen has been scanned so far.' } : {})} />}
             {tab === 'review' && <IssueList mode="review" issues={report.needsReview} />}
             {tab === 'components' && <ComponentReport clusters={report.clusters} onCopyCluster={reviewCluster} />}
+            {tab === 'viewports' && onRunViewports && <ViewportsPanel onRun={onRunViewports} busy={status === 'scanning'} />}
             {tab === 'baseline' && <BaselinePanel report={report} complete={complete} />}
           </div>
         )}

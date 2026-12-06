@@ -770,8 +770,8 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 
 ### v0.3 — CDP power features (opt-in `debugger`)
 - **Day-1 spike:** element ↔ CDP node mapping (§7.3) on Chrome and Edge
-- Session manager with conflict handling
-- Multi-viewport audit
+- Session manager with conflict handling (built, Revision 3.13)
+- Multi-viewport audit (built, Revision 3.13)
 - Interaction-state and dark-mode audit (§8.7b)
 - Tier 1 matched-style provenance
 - Interactive keyboard check (Tab walk, focus ring, traps, obscured focus, listener inspection)
@@ -816,6 +816,17 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.13 (from Revision 3.12)
+1. **Debugger sessions and the multi-viewport audit (v0.3, first part; §7.3, §8.7).** A new **Sizes** tab runs the page at Mobile 375×812 @3x (mobile, touch), Tablet 768×1024 @2x and Desktop 1440×900 @1x, scans each fully (accessibility included) and compares them: a score table and the findings that appear at some sizes and not others, with where they do and do not. After the run the page is scanned again at its own size, so the main report is the real page.
+   - **Session manager (`src/background/cdp.ts`)**, written against a small `DebuggerApi` interface so it is unit-tested without a browser. `attach` is in a try; a failed attach names the conflict ("Another debugger is already attached… close Playwright, Puppeteer or other developer-tool extensions") or says the page cannot be debugged; every failed step releases; `release` clears the override and touch emulation and always detaches in a `finally`; `onDetach` (the person pressing Cancel on the browser's bar, a closed tab) is forgotten and reported to the panel; a timer ends a session nobody finished after 180 s; when the panel's port goes away its sessions are released. A release for a tab the worker does not remember (it may have restarted) still tries to detach, which also ends an emulation left in place.
+   - **One session per run, not per size.** The plan said attach, run, detach per feature; a run is one feature, so the session stays open across the three sizes instead of flashing the browser's debugging bar three times.
+   - **Settling.** After each override the worker evaluates a fixed expression in the page: two animation frames, fonts ready, then 300 ms without a DOM change, never longer than 2 s. It observes only; nothing from the page or the person is put into it.
+   - **Permission.** `debugger` stays optional; the panel requests it from the click that starts a run, after saying what the browser will show. The test build has it granted in advance (the prompt cannot be clicked by automation); the prompt stays on the manual checklist.
+   - **Run control (`stores/viewport-store.ts`).** One run at a time (a second click during the permission prompt does nothing); it stops on a conflict, a cancel from the bar, a scan that fails or a worker that does not answer within 30 s, keeps the sizes already done, and always sends the release. Moving the side panel to another page cancels it and shows nothing of it.
+   - **Known limit: DevTools device mode.** Ending a run clears the emulation override, which would also clear one the person set in DevTools' device mode (CDP has no way to read the existing override). The tab says to turn it off first. The e2e test runner's own window sizing is the same kind of override, so its test asserts the override is gone, not that a particular width came back.
+   - Reports from a run carry `viewport.emulated: true`. Baselines are still keyed by the label of the real scan.
+   - **Not built from v0.3:** the day-1 element-to-CDP-node spike, matched-style provenance (tier 1), forced states and dark mode (§8.7b), the interactive keyboard check, custom presets, and the Chrome and Edge matrix run (only Chrome, headless, was exercised).
 
 ### Revision 3.12 (from Revision 3.11)
 1. **Report exports (v0.5).** The Health tab has an "Export this report" section: Markdown, JSON or one self-contained HTML file, saved through the browser's download (no clipboard, nothing sent; RULES rule 4). Available once the scan and the accessibility stage are done.

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { originToPattern } from '../../background/origin-pattern';
 import { resolveConfig } from '../../analyzers/settings';
+import type { AuditReport } from '../../types/audit';
 import { PORT_NAME, isWorkerToPanel, type PanelToWorker } from '../../types/messages';
 import { HealthReportView } from './components/HealthReportView';
 import { PayloadReviewModal } from './components/PayloadReviewModal';
@@ -11,6 +12,7 @@ import { overlayStore } from './stores/overlay-store';
 import { reviewStore } from './stores/review-store';
 import { scanStore } from './stores/scan-store';
 import { baselineStore } from './stores/baseline-store';
+import { viewportStore } from './stores/viewport-store';
 import { settingsStore } from './stores/settings-store';
 import { resolveTarget, targetSource, watchActiveTab, type Target } from './target';
 
@@ -55,6 +57,34 @@ export function App() {
     reviewStore.close();
     scanStore.begin(send, tabIdRef.current);
   }, [send]);
+  /** Scans the page as it is now and resolves with the finished report (accessibility included), or null if the scan failed. */
+  const scanToEnd = useCallback(
+    () =>
+      new Promise<AuditReport | null>((resolve) => {
+        const unsubscribe = scanStore.subscribe(() => {
+          const s = scanStore.getState();
+          if (s.status === 'error' || s.status === 'idle') resolve(null); // idle: the panel moved to another page meanwhile
+          else if (s.status === 'done' && (s.axe.status === 'done' || s.axe.status === 'unavailable') && s.result && !s.result.partial) resolve(s.result.report);
+          else return;
+          unsubscribe();
+        });
+        startScan();
+      }),
+    [startScan],
+  );
+
+  /** The permission request has to come straight from the click, so the store asks for it before anything else. After the run the page is scanned again at its own size. */
+  const runViewports = useCallback(() => {
+    void viewportStore
+      .run({
+        tabId: tabIdRef.current,
+        send,
+        requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }),
+        scan: scanToEnd,
+      })
+      .then(() => startScan());
+  }, [send, scanToEnd, startScan]);
+
   useEffect(() => {
     startScanRef.current = startScan;
   }, [startScan]);
@@ -88,6 +118,9 @@ export function App() {
           }
           setGate({ origin: raw.origin, granted: raw.granted, registered: raw.registered });
           break;
+        case 'cdp/state':
+          viewportStore.onCdpState(raw);
+          break;
         case 'scan/chunk':
           scanStore.onChunk(raw);
           break;
@@ -117,6 +150,7 @@ export function App() {
       overlayStore.clear();
       reviewStore.close();
       scanStore.reset();
+      viewportStore.reset(); // stops a screen-size run that was in progress; it puts the old page back by itself
       overlayStore.bind((m) => port.postMessage(m), next.tabId);
       tabIdRef.current = next.tabId;
       setGate({ origin: next.origin, granted: false, registered: false, needsActivation: next.needsActivation });
@@ -222,7 +256,7 @@ export function App() {
       {/* Kept mounted while settings are open, so the tab you were on is still there when you come back. */}
       <div className={`${showSettings ? 'hidden' : 'flex'} min-h-0 flex-1 flex-col`}>
         {ready ? (
-          <HealthReportView scan={scan} onIncludeFrame={includeFrame} />
+          <HealthReportView scan={scan} onIncludeFrame={includeFrame} onRunViewports={runViewports} />
         ) : (
           <div className="thin-scroll flex flex-1 flex-col overflow-y-auto p-4">
             <PermissionGate state={gate} onRegister={(origin) => send({ kind: 'permission/register', tabId: tabIdRef.current, origin })} />

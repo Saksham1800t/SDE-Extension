@@ -1,10 +1,53 @@
 import contentScript from '../content/index.ts?script';
 import { PORT_NAME, isContentToWorker, isPanelToWorker, type PanelToWorker, type PhaseInfo, type WorkerToContent, type WorkerToPanel } from '../types/messages';
+import { CdpError, createCdpManager, type DebuggerApi } from './cdp';
 import { originToPattern, scriptIdForPattern } from './origin-pattern';
 
 // The service worker sleeps. Only the requestId -> panel port routing below is kept in memory; it
 // lives as long as the panel's port does, and a fresh connection rebuilds it.
 const scanPorts = new Map<string, chrome.runtime.Port>();
+
+// Debugger sessions belong to the panel that asked for them: when that panel's port goes away, so do they.
+const cdpOwner = new Map<number, chrome.runtime.Port>();
+// `chrome.debugger` exists only once the optional permission has been granted, so it is looked up each time it is needed.
+const debuggerApi = (): DebuggerApi | undefined => (chrome as { debugger?: DebuggerApi }).debugger;
+const notifyOwner = (tabId: number, msg: WorkerToPanel) => {
+  try {
+    cdpOwner.get(tabId)?.postMessage(msg);
+  } catch {
+    // the panel went away
+  }
+};
+let cdpManager: ReturnType<typeof createCdpManager> | null = null;
+function cdp(): ReturnType<typeof createCdpManager> {
+  // Created once `chrome.debugger` is there, so its onDetach listener is registered. A worker that restarts has no sessions to remember.
+  cdpManager ??= createCdpManager(debuggerApi(), {
+    onDetached: (tabId, reason) => {
+      notifyOwner(tabId, { kind: 'cdp/state', tabId, state: 'detached', message: reason === 'canceled_by_user' ? 'Debugging was cancelled from the browser bar.' : `The debugger session ended (${reason}).` });
+      cdpOwner.delete(tabId);
+    },
+  });
+  return cdpManager;
+}
+
+async function emulate(msg: Extract<PanelToWorker, { kind: 'cdp/emulate' }>, port: chrome.runtime.Port): Promise<WorkerToPanel> {
+  if (!debuggerApi()) return { kind: 'cdp/state', tabId: msg.tabId, state: 'failed', failure: 'permission', message: 'The debugger permission has not been granted.' };
+  cdpOwner.set(msg.tabId, port);
+  try {
+    await cdp().emulate(msg.tabId, msg.preset);
+    return { kind: 'cdp/state', tabId: msg.tabId, state: 'applied', presetId: msg.preset.id };
+  } catch (e) {
+    cdpOwner.delete(msg.tabId);
+    const failure = e instanceof CdpError ? e.failure : 'error';
+    return { kind: 'cdp/state', tabId: msg.tabId, state: 'failed', failure, message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+async function releaseTab(tabId: number): Promise<WorkerToPanel> {
+  if (debuggerApi()) await cdp().release(tabId);
+  cdpOwner.delete(tabId);
+  return { kind: 'cdp/state', tabId, state: 'released' };
+}
 
 async function isGranted(pattern: string): Promise<boolean> {
   return chrome.permissions.contains({ origins: [pattern] });
@@ -115,6 +158,10 @@ async function handle(msg: PanelToWorker, port: chrome.runtime.Port): Promise<Wo
       return forwardToFrames(msg.tabId, { kind: 'overlay/highlight', items: msg.items, scroll: msg.scroll });
     case 'overlay/clear':
       return forwardToFrames(msg.tabId, { kind: 'overlay/clear' });
+    case 'cdp/emulate':
+      return emulate(msg, port);
+    case 'cdp/release':
+      return releaseTab(msg.tabId);
   }
 }
 
@@ -122,6 +169,7 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== PORT_NAME) return;
   port.onDisconnect.addListener(() => {
     for (const [id, p] of scanPorts) if (p === port) scanPorts.delete(id);
+    for (const [tabId, p] of [...cdpOwner]) if (p === port) void releaseTab(tabId); // never leave a tab resized or being debugged
   });
   port.onMessage.addListener((raw: unknown) => {
     if (!isPanelToWorker(raw)) return; // unknown messages are dropped
