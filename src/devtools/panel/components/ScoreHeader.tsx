@@ -2,7 +2,7 @@ import { RULE_CATEGORIES, type AuditReport, type RuleCategory } from '../../../t
 import { AlertIcon, band, Badge, CheckCircleIcon, ChevronIcon, DeviceIcon, SectionTitle, XCircleIcon } from './ui';
 
 /** Categories whose checks are not built in this version (PLAN §14: v0.2 and later), as opposed to ones with nothing to check on this page. */
-const NOT_BUILT: ReadonlySet<RuleCategory> = new Set(['color-token', 'typography', 'spacing-radius', 'ai-slop-heuristic']);
+const NOT_BUILT: ReadonlySet<RuleCategory> = new Set(['color-token', 'ai-slop-heuristic']);
 
 const RING_R = 35;
 const RING_LEN = 2 * Math.PI * RING_R;

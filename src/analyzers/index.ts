@@ -12,6 +12,8 @@ import { CLUSTER_PROPERTIES, clusterComponents } from './component-cluster';
 import { closedRootContrast, unreachableByAxe } from './contrast';
 import { discoverPatterns } from './discovery';
 import { analyzeLayout, layoutApplicableChecks } from './layout';
+import { analyzeSpacing } from './spacing';
+import { analyzeTypography } from './typography';
 import { collectPromptElements } from './prompt-elements';
 import { computeScore } from './scoring';
 
@@ -60,13 +62,17 @@ export function analyze(frames: readonly FrameSnapshot[], partial: boolean, opts
   const axeStage = opts.axe ?? EMPTY_AXE_STAGE;
   const a11y = normalizeAxe(axeStage, elements, unreachableByAxe(elements), config);
   const fallback = closedRootContrast(frames, config);
-  const found = [...analyzeLayout(frames, config), ...components.issues, ...a11y.issues, ...fallback.issues].filter((i) => !muted.has(i.ruleId));
+  const typography = analyzeTypography(elements, discovered, config);
+  const spacing = analyzeSpacing(elements, discovered, config);
+  const found = [...analyzeLayout(frames, config), ...components.issues, ...typography.issues, ...spacing.issues, ...a11y.issues, ...fallback.issues].filter((i) => !muted.has(i.ruleId));
   const scored = computeScore(
     {
       issues: found,
       applicableChecks: {
         'layout-responsive': layoutApplicableChecks(frames, config),
         'component-consistency': components.analyzedClusters > 0 ? CLUSTER_PROPERTIES.length : 0,
+        typography: typography.applicableChecks,
+        'spacing-radius': spacing.applicableChecks,
         // Rules axe decided on, plus the native contrast check when closed shadow roots hold text.
         accessibility: a11y.applicableChecks + (fallback.checkedElements > 0 ? 1 : 0),
       },
