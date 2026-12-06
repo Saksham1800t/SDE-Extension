@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { resolveConfig } from '../../analyzers/settings';
 import { PORT_NAME, isWorkerToPanel, type PanelToWorker } from '../../types/messages';
 import { HealthReportView } from './components/HealthReportView';
 import { PayloadReviewModal } from './components/PayloadReviewModal';
 import { OriginPill, PermissionGate, type GateState } from './components/PermissionGate';
-import { btnPrimary, btnSecondary, RefreshIcon } from './components/ui';
+import { SettingsView, type SeenRule } from './components/SettingsView';
+import { btnPrimary, btnSecondary, RefreshIcon, SettingsIcon } from './components/ui';
 import { overlayStore } from './stores/overlay-store';
 import { reviewStore } from './stores/review-store';
 import { scanStore } from './stores/scan-store';
+import { settingsStore } from './stores/settings-store';
 import { resolveTarget, targetSource, watchActiveTab, type Target } from './target';
 
 type Status = 'connecting' | 'connected' | 'disconnected';
@@ -37,6 +40,8 @@ export function App() {
   const scan = useSyncExternalStore(scanStore.subscribe, scanStore.getState);
   const overlay = useSyncExternalStore(overlayStore.subscribe, overlayStore.getState);
   const review = useSyncExternalStore(reviewStore.subscribe, reviewStore.getState);
+  const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.getState);
+  const [showSettings, setShowSettings] = useState(false);
 
   const send = useCallback((m: PanelToWorker) => portRef.current?.postMessage(m), []);
 
@@ -98,7 +103,17 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => void settingsStore.load(), []);
+  useEffect(() => scanStore.setConfig(resolveConfig(settings)), [settings]);
+
   const ready = gate.granted && gate.registered;
+  const report = scan.result?.report;
+  const seenRules: SeenRule[] = [];
+  if (report) {
+    for (const i of [...report.criticalIssues, ...report.issues, ...report.needsReview]) {
+      if (i.ruleId.startsWith('axe/') && !seenRules.some((r) => r.id === i.ruleId)) seenRules.push({ id: i.ruleId, label: i.title });
+    }
+  }
   const scanning = scan.status === 'scanning';
 
   return (
@@ -116,8 +131,20 @@ export function App() {
               </span>
             </div>
           </div>
+          <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSettings((v) => !v)}
+                aria-pressed={showSettings}
+                aria-label="Settings"
+                title="Settings"
+                data-testid="settings-toggle"
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${showSettings ? 'border-accent bg-accent text-accent-fg' : 'border-line-strong bg-surface text-fg-2 hover:border-accent-line hover:text-fg'}`}
+              >
+                <SettingsIcon size={15} />
+              </button>
           {ready && (
-            <div className="flex items-center gap-2">
+            <>
               {overlay.activeKey && (
                 <button type="button" onClick={() => overlayStore.clear()} className={btnSecondary} data-testid="clear-highlight">
                   Clear highlight
@@ -136,8 +163,9 @@ export function App() {
                 <RefreshIcon size={14} className={scanning ? 'animate-spin' : ''} />
                 {scanning ? 'Scanning…' : scan.status === 'idle' ? 'Scan page' : 'Rescan'}
               </button>
-            </div>
+            </>
           )}
+          </div>
         </div>
         {ready && gate.origin && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-2">
@@ -152,13 +180,26 @@ export function App() {
         </div>
       )}
 
-      {ready ? (
-        <HealthReportView scan={scan} />
-      ) : (
-        <div className="thin-scroll flex flex-1 flex-col overflow-y-auto p-4">
-          <PermissionGate state={gate} onRegister={(origin) => send({ kind: 'permission/register', tabId: tabIdRef.current, origin })} />
-        </div>
+      {showSettings && (
+        <SettingsView
+          settings={settings}
+          seenRules={seenRules}
+          onRuleEnabled={settingsStore.setRuleEnabled}
+          onThreshold={settingsStore.setThreshold}
+          onReset={settingsStore.reset}
+          onClose={() => setShowSettings(false)}
+        />
       )}
+      {/* Kept mounted while settings are open, so the tab you were on is still there when you come back. */}
+      <div className={`${showSettings ? 'hidden' : 'flex'} min-h-0 flex-1 flex-col`}>
+        {ready ? (
+          <HealthReportView scan={scan} />
+        ) : (
+          <div className="thin-scroll flex flex-1 flex-col overflow-y-auto p-4">
+            <PermissionGate state={gate} onRegister={(origin) => send({ kind: 'permission/register', tabId: tabIdRef.current, origin })} />
+          </div>
+        )}
+      </div>
       {review.draft && <PayloadReviewModal draft={review.draft} onClose={reviewStore.close} />}
     </main>
   );

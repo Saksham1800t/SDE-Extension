@@ -10,6 +10,7 @@
 // native results first, then accessibility. Between phases there is no grace window: only the last request of each kind waits for slower
 // frames, and chunks from a frame that is late for an earlier phase are still accepted.
 import type { HealthResult } from '../../../types/analysis';
+import type { RuleConfig } from '../../../types/config';
 import type { PanelToWorker, ScanPhase, WorkerToPanel } from '../../../types/messages';
 import type { FromWorker, ToWorker } from '../worker-protocol';
 
@@ -69,6 +70,7 @@ export function createScanStore({ createWorker, frameGraceMs = 400, timeoutMs = 
   let state: ScanState = IDLE;
   const listeners = new Set<() => void>();
   let worker: WorkerLike | null = null;
+  let config: RuleConfig | null = null;
   let graceTimer: ReturnType<typeof setTimeout> | null = null;
   let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -96,6 +98,7 @@ export function createScanStore({ createWorker, frameGraceMs = 400, timeoutMs = 
   const ensureWorker = (): WorkerLike => {
     if (!worker) {
       worker = createWorker();
+      if (config) worker.postMessage({ kind: 'config', config });
       worker.onmessage = (ev) => {
         if (ev.data.kind === 'result') set({ result: ev.data.result });
       };
@@ -231,6 +234,12 @@ export function createScanStore({ createWorker, frameGraceMs = 400, timeoutMs = 
       clearTimers();
       clearAxeTimers();
       set({ status: 'error', error: message });
+    },
+
+    /** Settings changed: the analysis worker re-scores the current scan with them (and uses them for the next one). */
+    setConfig(next: RuleConfig): void {
+      config = next;
+      worker?.postMessage({ kind: 'config', config: next });
     },
 
     /** Back to "nothing scanned yet", for a panel that now looks at another tab or page (the side panel follows the active tab). */

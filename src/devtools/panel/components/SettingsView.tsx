@@ -1,0 +1,104 @@
+import { isDefault, RULE_CATALOG, THRESHOLDS, type Settings, type ThresholdKey } from '../../../analyzers/settings';
+import { DEFAULT_RULE_CONFIG } from '../../../types/config';
+import { btnPrimary, btnSecondary, SectionTitle } from './ui';
+
+export interface SeenRule {
+  id: string;
+  label: string;
+}
+
+interface Props {
+  settings: Settings;
+  /** Accessibility rules found by the current scan: they are not in the built-in list. */
+  seenRules: SeenRule[];
+  onRuleEnabled: (ruleId: string, enabled: boolean) => void;
+  onThreshold: (key: ThresholdKey, value: number) => void;
+  onReset: () => void;
+  onClose: () => void;
+}
+
+function RuleToggle({ id, label, muted, onChange }: { id: string; label: string; muted: boolean; onChange: (enabled: boolean) => void }) {
+  return (
+    <li>
+      <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-1.5 hover:bg-surface">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" checked={!muted} onChange={(e) => onChange(e.target.checked)} data-rule={id} />
+        <span className="flex min-w-0 flex-col">
+          <span className="text-sm">{label}</span>
+          <span className="truncate font-mono text-2xs text-fg-3">{id}</span>
+        </span>
+      </label>
+    </li>
+  );
+}
+
+/** Which rules are on and a few thresholds. Changes apply at once to the scan on screen and are saved in this browser. */
+export function SettingsView({ settings, seenRules, onRuleEnabled, onThreshold, onReset, onClose }: Props) {
+  const muted = new Set(settings.mutedRules);
+  const known = new Set(RULE_CATALOG.map((r) => r.id));
+  const extra = new Map<string, string>();
+  for (const r of seenRules) if (!known.has(r.id)) extra.set(r.id, r.label);
+  for (const id of settings.mutedRules) if (!known.has(id) && !extra.has(id)) extra.set(id, id); // switched off earlier, not in this scan
+  const groups = [...new Set(RULE_CATALOG.map((r) => r.group))];
+
+  return (
+    <section aria-label="Settings" data-testid="settings" className="thin-scroll flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-md font-bold tracking-tight">Settings</h2>
+        <div className="flex items-center gap-2">
+          <button type="button" className={btnSecondary} onClick={onReset} disabled={isDefault(settings)} data-testid="settings-reset">Reset to defaults</button>
+          <button type="button" className={btnPrimary} onClick={onClose} data-testid="settings-done">Done</button>
+        </div>
+      </div>
+      <p className="text-sm text-fg-2">Changes apply to the scan on screen straight away and are saved in this browser only.</p>
+
+      <div className="space-y-2">
+        <SectionTitle>Thresholds</SectionTitle>
+        <ul className="overflow-hidden rounded-lg border border-line bg-panel">
+          {THRESHOLDS.map((t) => (
+            <li key={t.key} className="flex items-center justify-between gap-3 border-b border-line px-3 py-2.5 last:border-b-0">
+              <label htmlFor={`threshold-${t.key}`} className="flex min-w-0 flex-col">
+                <span className="text-sm font-medium">{t.label}</span>
+                <span className="text-xs text-fg-3">{t.hint}</span>
+              </label>
+              <input
+                id={`threshold-${t.key}`}
+                type="number"
+                min={t.min}
+                max={t.max}
+                step={t.step}
+                value={settings.thresholds[t.key] ?? defaultOf(t.key)}
+                onChange={(e) => e.target.value !== '' && onThreshold(t.key, Number(e.target.value))}
+                className="h-8 w-20 shrink-0 rounded-md border border-line-strong bg-surface px-2 text-right font-mono text-sm tabular-nums"
+              />
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="space-y-3">
+        <SectionTitle>Rules</SectionTitle>
+        <p className="text-xs text-fg-3">Untick a rule to hide its findings and keep them out of the score.</p>
+        {groups.map((g) => (
+          <div key={g} className="space-y-1">
+            <h3 className="px-2 text-xs font-semibold uppercase tracking-wide text-fg-3">{g}</h3>
+            <ul>
+              {RULE_CATALOG.filter((r) => r.group === g).map((r) => <RuleToggle key={r.id} id={r.id} label={r.label} muted={muted.has(r.id)} onChange={(on) => onRuleEnabled(r.id, on)} />)}
+            </ul>
+          </div>
+        ))}
+        {extra.size > 0 && (
+          <div className="space-y-1">
+            <h3 className="px-2 text-xs font-semibold uppercase tracking-wide text-fg-3">Accessibility and others</h3>
+            <ul>
+              {[...extra].sort((a, b) => a[0].localeCompare(b[0])).map(([id, label]) => <RuleToggle key={id} id={id} label={label} muted={muted.has(id)} onChange={(on) => onRuleEnabled(id, on)} />)}
+            </ul>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function defaultOf(key: ThresholdKey): number {
+  return DEFAULT_RULE_CONFIG[key];
+}

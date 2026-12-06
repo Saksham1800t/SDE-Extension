@@ -35,5 +35,5 @@ test('unsupported origins show a message instead of a grant button', async ({ co
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extensionId}/src/devtools/panel/panel.html?tabId=1&origin=${encodeURIComponent('chrome://settings')}`);
   await expect(panel.getByText(/can’t be audited/i)).toBeVisible();
-  await expect(panel.getByRole('button')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /grant|enable|scan/i })).toHaveCount(0); // the settings button is always there
 });

@@ -4,10 +4,14 @@
 import { analyze } from '../../analyzers';
 import type { AxeRuleSlice, AxeStage } from '../../types/a11y';
 import type { Coverage } from '../../types/analysis';
+import type { RuleConfig } from '../../types/config';
+import { DEFAULT_RULE_CONFIG } from '../../types/config';
 import type { FrameSnapshot } from '../../types/snapshot';
 import type { FromWorker, ToWorker } from './worker-protocol';
 
 const PARTIAL_INTERVAL_MS = 150;
+
+let config: RuleConfig = DEFAULT_RULE_CONFIG;
 
 const frames = new Map<number, FrameSnapshot>();
 /** Element ids already taken, per frame: the viewport and rest passes must never report an element twice. */
@@ -35,7 +39,7 @@ function coverage(): Coverage {
 function post(): void {
   // The result is "partial" until both the scan and the accessibility stage have finished.
   const partial = !nativeDone || axeStatus === 'pending' || axeStatus === 'running';
-  const result = { ...analyze([...frames.values()], partial, { collectMs, axe: axeStage() }), coverage: coverage() };
+  const result = { ...analyze([...frames.values()], partial, { config, collectMs, axe: axeStage() }), coverage: coverage() };
   (self as unknown as Worker).postMessage({ kind: 'result', result } satisfies FromWorker);
 }
 
@@ -55,6 +59,10 @@ function flush(): void {
 self.onmessage = (ev: MessageEvent<ToWorker>) => {
   const msg = ev.data;
   switch (msg.kind) {
+    case 'config':
+      config = msg.config;
+      if (frames.size > 0) flush(); // re-score the scan already taken
+      break;
     case 'reset':
       frames.clear();
       seen.clear();

@@ -7,7 +7,7 @@ in the repository root is the source of truth; `tests/analyzers/store-docs.test.
 
 | Entry | Kind | Why |
 |---|---|---|
-| `storage` | permission | Reads the per-site exclusion list from `chrome.storage.local` (`uilint.exclusions`), so you can tell the extension to skip areas such as cookie banners. v0.1 only **reads** this key. |
+| `storage` | permission | Reads the per-site exclusion list from `chrome.storage.local` (`uilint.exclusions`), so you can tell the extension to skip areas such as cookie banners. v0.1 only **reads** this key. It also saves your own settings (`sde-deslop-settings`: rules switched off, a few thresholds) in `chrome.storage.local`. |
 | `scripting` | permission | Registers and injects the content script (`chrome.scripting.registerContentScripts` / `executeScript`) on origins **you** granted, and on no others. |
 | `sidePanel` | permission | Shows the report in the browser's side panel, opened by the toolbar icon, so you do not have to open DevTools. It adds no access to any page. |
 | `activeTab` | permission | Chrome gives an extension the address of a tab only after you click the toolbar icon on it. The side panel uses that one grant to learn which **site** the tab shows, so it can ask you to enable scanning for it. It lasts until you leave or reload the tab and by itself lets the extension read nothing else from the page. |

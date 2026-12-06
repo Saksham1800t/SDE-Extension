@@ -761,7 +761,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - Token import/adopt/export (CSS, Tailwind, W3C)
 - Typography and spacing analyzers
 - Card and badge clustering
-- Settings: rule toggles, thresholds, caps, debounce
+- Settings: rule toggles and thresholds (built, Revision 3.4); caps and debounce still to do
 - Cross-origin frame grants
 - APCA advisory, if the license is cleared
 
@@ -815,6 +815,11 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.4 (from Revision 3.3)
+1. **Typography and spacing checks (§8.8).** Font families, body line-height, off-scale font sizes, off-grid spacing and rarely used radii. The font-size scale rule measured 0% precision on corpus v1 (it flagged the clean design-system page), so it ships muted (§8.9 rule: below the tier target means cut or muted).
+2. **Settings (v0.2).** A settings view in the panel: rule on/off toggles and four thresholds (font families, body line-height, group agreement, smallest group). Saved in `chrome.storage.local` under `sde-deslop-settings`; changing one re-scores the scan on screen without a rescan. Caps and the mutation debounce are not user settings yet.
+3. Findings that differ in several properties on the same elements are one issue (`component/outlier-multiple`); icon-only buttons are compared apart from labelled ones; visually hidden (1px) text is not clipped text.
 
 ### Revision 3.3 (from Revision 3.2)
 1. **Side panel.** The report can be shown in the browser's side panel, opened from the toolbar icon, as well as in DevTools. The same panel page serves both and follows the active tab. This adds the `sidePanel` and `activeTab` permissions (§7.1, §7.2), which reverses the Revision 2 removal of `activeTab` for this one purpose. Switching tabs or sites clears the previous results and highlight. Edge: `chrome.sidePanel` support differs from Chrome's, so Edge users may need DevTools.

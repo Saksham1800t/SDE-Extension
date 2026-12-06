@@ -1,9 +1,12 @@
 import type { AxeMeta, AxeRuleSlice } from '../../types/a11y';
 import type { HealthResult } from '../../types/analysis';
+import type { RuleConfig } from '../../types/config';
 import type { ElementSnapshot, FrameMeta } from '../../types/snapshot';
 
 export type ToWorker =
   | { kind: 'reset' }
+  /** The user's settings changed: re-analyse what was scanned with this config. Survives a reset. */
+  | { kind: 'config'; config: RuleConfig }
   | { kind: 'chunk'; frameId: number; elements: ElementSnapshot[]; done: boolean; meta?: FrameMeta }
   /** The top frame finished its viewport pass. `coversPage`: the page was small enough that this already is everything. */
   | { kind: 'viewport-done'; coversPage: boolean }
