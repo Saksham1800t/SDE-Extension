@@ -47,3 +47,23 @@ test('screen-reader-only text is not clipped text, icon buttons form their own g
   expect(component.map((i) => i.ruleId)).toEqual(['component/outlier-multiple']);
   expect(component[0]!.text).toContain('2 of 11 similar buttons');
 });
+
+test('cards and badges are grouped and a deviating one is an info finding', async ({ context, extensionId, serviceWorker, siteOrigin }) => {
+  const { tabId } = await openSite(context, serviceWorker, `${siteOrigin}/cards-badges.html`, { width: 900, height: 700 });
+  const panel = await openPanel(context, extensionId, tabId, siteOrigin);
+  const issues = await scanViaUi(panel);
+
+  const component = issues.filter((i) => i.ruleId.startsWith('component/'));
+  expect(component.map((i) => i.ruleId)).toEqual(['component/outlier-multiple', 'component/outlier-multiple']);
+  expect(component.every((i) => i.severity === 'info' && i.confidence === 'heuristic')).toBe(true);
+  expect(component.map((i) => i.text).join(' ')).toMatch(/1 of 7 similar cards/);
+  expect(component.map((i) => i.text).join(' ')).toMatch(/1 of 8 similar badges/);
+
+  await openTab(panel, /^components/i);
+  const cards = panel.locator('[data-testid="cluster"][data-cluster-id^="card:card:"]');
+  await expect(cards).toContainText('7 instances');
+  await expect(cards.getByTestId('outlier')).toContainText('#card-7');
+  await expect(cards.getByTestId('outlier')).toContainText('box-shadow');
+  const badges = panel.locator('[data-testid="cluster"][data-cluster-id^="badge:badge:"]');
+  await expect(badges).toContainText('8 instances');
+});

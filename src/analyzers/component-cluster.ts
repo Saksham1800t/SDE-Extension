@@ -1,5 +1,5 @@
-// Component detection, grouping and outlier ranking (PLAN §8.5). Buttons, inputs and selects only;
-// cards and badges arrive in v0.2. Pure: ElementSnapshot[] in, clusters + issues out.
+// Component detection, grouping and outlier ranking (PLAN §8.5): buttons, inputs, selects, cards and badges.
+// Pure: ElementSnapshot[] in, clusters + issues out.
 import { differenceCiede2000, formatHex, parse } from 'culori';
 import type { AuditIssue, Confidence, ComponentCluster } from '../types/audit';
 import type { RuleConfig } from '../types/config';
@@ -7,7 +7,7 @@ import type { ElementSnapshot } from '../types/snapshot';
 import type { DiscoveredPatterns } from '../types/tokens';
 import { parsePx, parsePxList, round, splitTopLevel } from './parse';
 
-type ComponentType = 'button' | 'input' | 'select';
+type ComponentType = ComponentCluster['componentType'];
 type Bucket = 'sm' | 'md' | 'lg';
 
 const BUTTON_INPUT_TYPES = new Set(['button', 'submit', 'reset', 'image']);
@@ -17,7 +17,14 @@ const LINK_DISPLAYS = new Set(['inline-block', 'inline-flex', 'flex', 'block']);
 
 /** Properties compared inside a cluster (PLAN §8.5). */
 export const CLUSTER_PROPERTIES = ['border-radius', 'padding', 'font-size', 'font-weight', 'height', 'border-width'] as const;
-export type ClusterProperty = (typeof CLUSTER_PROPERTIES)[number];
+/** Cards are also compared by shadow (shadow-or-border is how they are told apart); their height follows their content, so it is not compared. */
+const CARD_PROPERTIES = ['border-radius', 'padding', 'border-width', 'box-shadow'] as const;
+export type ClusterProperty = (typeof CLUSTER_PROPERTIES)[number] | (typeof CARD_PROPERTIES)[number];
+
+/** The properties compared inside a group of this component type. */
+export function propertiesOf(type: ComponentType): readonly ClusterProperty[] {
+  return type === 'card' ? CARD_PROPERTIES : CLUSTER_PROPERTIES;
+}
 
 // ---------- value normalisation ----------
 
@@ -58,6 +65,7 @@ function propertyValue(el: ElementSnapshot, prop: ClusterProperty, cfg: RuleConf
     }
     case 'font-weight': return String(Number.parseInt(el.styles.fontWeight, 10) || 400);
     case 'height': return `${round(roundTo(el.rectDoc.height, step), 2)}px`;
+    case 'box-shadow': return el.styles.boxShadow || 'none';
   }
 }
 
@@ -104,6 +112,67 @@ function isIconOnly(el: ElementSnapshot, type: ComponentType): boolean {
   if (!el.hasText) return true;
   const { width, height } = el.rectDoc;
   return Math.max(width, height) / Math.min(width, height) <= ICON_SQUARE_RATIO; // a label hidden for screen readers still leaves a square icon button
+}
+
+// ---------- cards and badges (heuristic detection, PLAN §8.5) ----------
+
+const NEVER_CARD_TAGS = new Set(['html', 'body', 'main', 'table', 'tr', 'td', 'th', 'thead', 'tbody', 'tfoot', 'svg', 'img', 'video', 'canvas']);
+
+function hasBackground(el: ElementSnapshot): boolean {
+  const c = parse(el.styles.backgroundColor);
+  return !!c && (c.alpha ?? 1) >= 0.05;
+}
+
+const maxPx = (value: string): number => Math.max(0, ...parsePxList(value));
+
+/** A box with (a shadow, or a border and rounded corners), padding on every side, content, and room to be a card. */
+function isCardLike(el: ElementSnapshot, cfg: RuleConfig): boolean {
+  if (NEVER_CARD_TAGS.has(el.tagName) || el.childCount < 2 || el.rectDoc.width < cfg.cardMinWidth) return false;
+  const [t = 0, r = 0, b = 0, l = 0] = expandBox(parsePxList(el.styles.padding).map(String)).map(Number);
+  if (Math.min(t, r, b, l) < cfg.cardMinPadding) return false;
+  const shadow = el.styles.boxShadow !== 'none' && el.styles.boxShadow !== '';
+  const bordered = maxPx(el.styles.borderWidth) > 0 && maxPx(el.styles.borderRadius) >= cfg.cardMinRadius;
+  return shadow || bordered;
+}
+
+/** A small pill of short text on a background that differs from its parent's. */
+function isBadgeLike(el: ElementSnapshot, parent: ElementSnapshot | undefined, cfg: RuleConfig): boolean {
+  const { height } = el.rectDoc;
+  if (height > cfg.badgeMaxHeight || el.textLength === 0 || el.textLength > cfg.badgeMaxText) return false;
+  if (!hasBackground(el) || maxPx(el.styles.borderRadius) < height / 3) return false;
+  return !parent || !hasBackground(parent) || backgroundKey(parent) !== backgroundKey(el);
+}
+
+const CONFIDENCE_RANK: Record<Confidence, number> = { definite: 0, likely: 1, heuristic: 2 };
+const weakest = (a: Confidence, b: Confidence): Confidence => (CONFIDENCE_RANK[a] >= CONFIDENCE_RANK[b] ? a : b);
+
+/** Cards and badges among elements that are not already a button or form control. They depend on context (parent, siblings), so this is apart from detectComponent. */
+function detectContainers(elements: readonly ElementSnapshot[], taken: ReadonlySet<string>, cfg: RuleConfig): Map<string, Detected> {
+  const byId = new Map(elements.map((e) => [e.id, e] as const));
+  const candidates = elements.filter((e) => e.visible && e.rectDoc.width > 0 && e.rectDoc.height > 0 && !taken.has(e.id));
+  const found = new Map<string, Detected>();
+
+  const badges = new Set(candidates.filter((e) => isBadgeLike(e, e.parentId ? byId.get(e.parentId) : undefined, cfg)).map((e) => e.id));
+  for (const id of badges) {
+    const parentId = byId.get(id)?.parentId;
+    if (parentId && badges.has(parentId)) continue; // a badge wrapped in a badge is one badge
+    found.set(id, { type: 'badge', form: 'badge', confidence: 'heuristic' });
+  }
+
+  const cards = candidates.filter((e) => !found.has(e.id) && isCardLike(e, cfg));
+  const siblingKey = (e: ElementSnapshot) => `${e.parentId ?? ''}|${e.structuralSignature}`;
+  const siblings = new Map<string, number>();
+  for (const c of cards) siblings.set(siblingKey(c), (siblings.get(siblingKey(c)) ?? 0) + 1);
+  for (const c of cards) found.set(c.id, { type: 'card', form: 'card', confidence: (siblings.get(siblingKey(c)) ?? 0) >= cfg.cardSiblingBoost ? 'likely' : 'heuristic' });
+  return found;
+}
+
+/** Cards are bucketed by width into thirds of the page's cards (equal widths stay together). */
+function widthBuckets(cards: readonly ElementSnapshot[]): (width: number) => Bucket {
+  const widths = cards.map((c) => c.rectDoc.width).sort((a, b) => a - b);
+  const at = (q: number) => widths[Math.max(0, Math.ceil(widths.length * q) - 1)] ?? 0;
+  const [first, second] = [at(1 / 3), at(2 / 3)];
+  return (w) => (w <= first ? 'sm' : w <= second ? 'md' : 'lg');
 }
 
 function bucketOf(height: number, cfg: RuleConfig): Bucket {
@@ -168,13 +237,14 @@ function modeOf(values: readonly string[]): { value: string; count: number } {
 }
 
 function buildCluster(clusterId: string, type: ComponentType, bucket: Bucket, confidence: Confidence, members: Member[], cfg: RuleConfig): ComponentCluster {
-  const table = members.map((m) => Object.fromEntries(CLUSTER_PROPERTIES.map((p) => [p, propertyValue(m.el, p, cfg)])) as Record<ClusterProperty, string>);
+  const props = propertiesOf(type);
+  const table = members.map((m) => Object.fromEntries(props.map((p) => [p, propertyValue(m.el, p, cfg)])) as Record<ClusterProperty, string>);
   const spec: ComponentCluster['recommendedSpec'] = {};
   const eligible = members.length >= cfg.clusterMinMembers;
   const diffs: Array<Record<string, { actual: string; expected: string }>> = members.map(() => ({}));
   let deviations = 0;
 
-  for (const prop of CLUSTER_PROPERTIES) {
+  for (const prop of props) {
     const mode = modeOf(table.map((row) => row[prop]));
     const share = mode.count / members.length;
     spec[prop] = { value: mode.value, share: round(share, 3) };
@@ -197,7 +267,7 @@ function buildCluster(clusterId: string, type: ComponentType, bucket: Bucket, co
     componentType: type,
     detectionConfidence: confidence,
     sizeBucket: bucket,
-    consistencyScore: round(100 * (1 - deviations / (members.length * CLUSTER_PROPERTIES.length)), 1),
+    consistencyScore: round(100 * (1 - deviations / (members.length * props.length)), 1),
     totalInstances: members.length,
     recommendedSpec: spec,
     outliers,
@@ -207,7 +277,7 @@ function buildCluster(clusterId: string, type: ComponentType, bucket: Bucket, co
 export interface ComponentAnalysis {
   clusters: ComponentCluster[]; // worst (lowest consistencyScore) first
   issues: AuditIssue[];
-  variants: Pick<DiscoveredPatterns['variants'], 'button' | 'input'>;
+  variants: DiscoveredPatterns['variants'];
   /** Clusters large enough to be checked for outliers; scoring uses this as the applicable-check count. */
   analyzedClusters: number;
 }
@@ -219,11 +289,17 @@ export function clusterComponents(elements: readonly ElementSnapshot[], cfg: Rul
     const detected = detectComponent(el, cfg);
     if (detected) members.push({ el, detected });
   }
+  const containers = detectContainers(elements, new Set(members.map((m) => m.el.id)), cfg);
+  for (const el of elements) {
+    const detected = containers.get(el.id);
+    if (detected) members.push({ el, detected });
+  }
+  const cardBucket = widthBuckets(members.filter((m) => m.detected.type === 'card').map((m) => m.el));
 
   // Variants are found per component type, then used as part of the group key.
   const variantOf = new Map<string, string>();
-  const variantCount = { button: 0, input: 0 };
-  for (const type of ['button', 'input', 'select'] as const) {
+  const variantCount = { button: 0, input: 0, card: 0, badge: 0 };
+  for (const type of ['button', 'input', 'select', 'card', 'badge'] as const) {
     const ofType = members.filter((m) => m.detected.type === type);
     const map = assignVariants(ofType.map((m) => m.el), cfg);
     for (const [id, v] of map) variantOf.set(id, v);
@@ -232,11 +308,13 @@ export function clusterComponents(elements: readonly ElementSnapshot[], cfg: Rul
 
   const groups = new Map<string, { type: ComponentType; bucket: Bucket; confidence: Confidence; members: Member[] }>();
   for (const m of members) {
-    const bucket = bucketOf(m.el.rectDoc.height, cfg);
+    const bucket = m.detected.type === 'card' ? cardBucket(m.el.rectDoc.width) : m.detected.type === 'badge' ? 'sm' : bucketOf(m.el.rectDoc.height, cfg);
     const id = `${m.detected.type}:${m.detected.form}:${bucket}:${variantOf.get(m.el.id) ?? TRANSPARENT}${isIconOnly(m.el, m.detected.type) ? ICON_SUFFIX : ''}`;
     const g = groups.get(id);
-    if (g) g.members.push(m);
-    else groups.set(id, { type: m.detected.type, bucket, confidence: m.detected.confidence, members: [m] });
+    if (g) {
+      g.members.push(m);
+      g.confidence = weakest(g.confidence, m.detected.confidence);
+    } else groups.set(id, { type: m.detected.type, bucket, confidence: m.detected.confidence, members: [m] });
   }
 
   const clusters = [...groups.entries()]
@@ -254,7 +332,7 @@ export function clusterComponents(elements: readonly ElementSnapshot[], cfg: Rul
 // ---------- issues ----------
 
 const PROP_LABEL: Record<ClusterProperty, string> = {
-  'border-radius': 'corner radius', padding: 'padding', 'font-size': 'font size', 'font-weight': 'font weight', height: 'height', 'border-width': 'border width',
+  'border-radius': 'corner radius', padding: 'padding', 'font-size': 'font size', 'font-weight': 'font weight', height: 'height', 'border-width': 'border width', 'box-shadow': 'shadow',
 };
 const TYPE_LABEL: Record<ComponentCluster['componentType'], string> = { button: 'button', input: 'input', select: 'select', card: 'card', badge: 'badge' };
 
@@ -265,7 +343,7 @@ const TYPE_LABEL: Record<ComponentCluster['componentType'], string> = { button: 
 export function clusterIssues(cluster: ComponentCluster, cfg: RuleConfig): AuditIssue[] {
   const kind = TYPE_LABEL[cluster.componentType];
   const groups = new Map<string, ClusterProperty[]>();
-  for (const prop of CLUSTER_PROPERTIES) {
+  for (const prop of propertiesOf(cluster.componentType)) {
     const ids = cluster.outliers.filter((o) => o.diffs[prop]).map((o) => o.elementId);
     if (ids.length === 0) continue;
     const key = ids.join('|');
@@ -274,7 +352,10 @@ export function clusterIssues(cluster: ComponentCluster, cfg: RuleConfig): Audit
 
   const issues: AuditIssue[] = [];
   const iconOnly = cluster.clusterId.endsWith(ICON_SUFFIX);
-  const groupLabel = `${cluster.sizeBucket}-size ${iconOnly ? 'icon-only ' : ''}${kind}s (same type, background variant and kind)`;
+  const sizeLabel = cluster.componentType === 'card' ? `${cluster.sizeBucket}-width` : `${cluster.sizeBucket}-size`;
+  const groupLabel = `${sizeLabel} ${iconOnly ? 'icon-only ' : ''}${kind}s (same type, background variant and kind)`;
+  // Cards and badges are found from their styles alone, so a difference is a hint to look, not a defect.
+  const severity: AuditIssue['severity'] = cluster.componentType === 'card' || cluster.componentType === 'badge' ? 'info' : 'warning';
   // "definite" describes detecting the component; calling a deviation a bug is a judgement.
   const confidence: Confidence = cluster.detectionConfidence === 'definite' ? 'likely' : 'heuristic';
 
@@ -290,7 +371,7 @@ export function clusterIssues(cluster: ComponentCluster, cfg: RuleConfig): Audit
     const base = {
       source: 'native' as const,
       category: 'component-consistency' as const,
-      severity: 'warning' as const,
+      severity,
       confidence,
       outcome: 'fail' as const,
       occurrenceCount: out.length,

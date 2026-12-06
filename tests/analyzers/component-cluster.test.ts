@@ -203,3 +203,98 @@ describe('issue confidence', () => {
     expect(issue!.elementIds).toHaveLength(cfg.issueElementCap);
   });
 });
+
+describe('cards', () => {
+  const CARD = { borderRadius: '12px', padding: '20px', borderWidth: '1px', boxShadow: 'rgba(0, 0, 0, 0.1) 0px 4px 12px 0px', backgroundColor: 'rgb(255, 255, 255)' };
+  const card = (o: ElOpts = {}) => el({ tag: 'div', width: 300, height: 200, childCount: 3, parentId: 'grid', signature: 'card-sig', ...o, styles: { ...CARD, ...o.styles } });
+  const cards = (n: number, o: ElOpts = {}) => many(n, () => card(o));
+  const cardClusters = (els: ReturnType<typeof card>[]) => clusterComponents(els, cfg);
+
+  it('detects a padded, rounded, shadowed or bordered box with content', () => {
+    const a = cardClusters(cards(4));
+    expect(a.clusters).toHaveLength(1);
+    expect(a.clusters[0]).toMatchObject({ componentType: 'card', totalInstances: 4, detectionConfidence: 'likely' });
+  });
+  it('is only a heuristic detection without enough look-alike siblings', () => {
+    const lone = many(4, (i) => card({ parentId: `p${i}` }));
+    expect(cardClusters(lone).clusters[0]!.detectionConfidence).toBe('heuristic');
+  });
+  it('accepts a shadow without a border, and a border with rounded corners without a shadow', () => {
+    expect(cardClusters(cards(4, { styles: { borderWidth: '0px' } })).clusters).toHaveLength(1);
+    expect(cardClusters(cards(4, { styles: { boxShadow: 'none' } })).clusters).toHaveLength(1);
+  });
+  it.each([
+    ['no shadow and no border', { styles: { boxShadow: 'none', borderWidth: '0px' } }],
+    ['a border with square corners and no shadow', { styles: { boxShadow: 'none', borderRadius: '0px' } }],
+    ['too little padding', { styles: { padding: '4px 20px' } }],
+    ['fewer than two children', { childCount: 1 }],
+    ['narrower than the minimum width', { width: 120 }],
+    ['being the body', { tag: 'body' }],
+  ])('is not a card with %s', (_n, o) => expect(cardClusters(cards(4, o as ElOpts)).clusters).toEqual([]));
+  it('leaves buttons to the button clusters', () => {
+    const a = cardClusters(many(4, () => btn({ childCount: 3, width: 300, styles: { padding: '20px', boxShadow: CARD.boxShadow } })));
+    expect(a.clusters.map((c) => c.componentType)).toEqual(['button']);
+  });
+  it('flags a card whose radius, padding, border and shadow differ', () => {
+    const odd = card({ styles: { borderRadius: '4px', padding: '32px', boxShadow: 'none', borderWidth: '2px' } });
+    const a = cardClusters([...cards(6), odd]);
+    expect(a.clusters[0]!.outliers).toHaveLength(1);
+    expect(Object.keys(a.clusters[0]!.outliers[0]!.diffs).sort()).toEqual(['border-radius', 'border-width', 'box-shadow', 'padding']);
+    expect(a.issues).toHaveLength(1);
+    expect(a.issues[0]).toMatchObject({ ruleId: 'component/outlier-multiple', severity: 'info', confidence: 'heuristic', occurrenceCount: 1 });
+  });
+  it('does not compare card height, which follows the content', () => {
+    const tall = many(3, () => card({ height: 520 }));
+    const a = cardClusters([...cards(4), ...tall]);
+    expect(a.clusters[0]!.recommendedSpec).not.toHaveProperty('height');
+    expect(a.issues).toEqual([]);
+  });
+  it('names a shadow difference by itself', () => {
+    const [issue] = cardClusters([...cards(6), card({ styles: { boxShadow: 'none' } })]).issues;
+    expect(issue).toMatchObject({ ruleId: 'component/outlier-box-shadow', currentValue: 'none' });
+  });
+  it('buckets by width and keeps cards of different widths apart', () => {
+    const a = cardClusters([...cards(4, { width: 220 }), ...cards(4, { width: 320 }), ...cards(4, { width: 480 })]);
+    expect(a.clusters.map((c) => c.sizeBucket).sort()).toEqual(['lg', 'md', 'sm']);
+  });
+  it('separates variants by background', () => {
+    const a = cardClusters([...cards(4), ...cards(4, { styles: { backgroundColor: 'rgb(17, 24, 39)' } })]);
+    expect(a.clusters).toHaveLength(2);
+    expect(a.variants.card).toBe(2);
+  });
+});
+
+describe('badges', () => {
+  const BADGE = { borderRadius: '9999px', padding: '2px 8px', fontSize: '12px', fontWeight: '600', backgroundColor: 'rgb(219, 234, 254)' };
+  const badge = (o: ElOpts = {}) => el({ tag: 'span', width: 60, height: 22, textLength: 6, parentId: 'row', ...o, styles: { ...BADGE, ...o.styles } });
+  const badges = (n: number, o: ElOpts = {}) => many(n, () => badge(o));
+  const badgeClusters = (els: ReturnType<typeof badge>[]) => clusterComponents(els, cfg);
+
+  it('detects short text in a pill on a different background', () => {
+    const a = badgeClusters(badges(4));
+    expect(a.clusters).toHaveLength(1);
+    expect(a.clusters[0]).toMatchObject({ componentType: 'badge', totalInstances: 4, detectionConfidence: 'heuristic' });
+  });
+  it.each([
+    ['taller than the maximum', { height: 40 }],
+    ['no text', { textLength: 0 }],
+    ['long text', { textLength: 60 }],
+    ['square corners', { styles: { borderRadius: '2px' } }],
+    ['no background', { styles: { backgroundColor: 'rgba(0, 0, 0, 0)' } }],
+  ])('is not a badge with %s', (_n, o) => expect(badgeClusters(badges(4, o as ElOpts)).clusters).toEqual([]));
+  it('is not a badge when it has its parent’s background', () => {
+    const parent = el({ id: 'row', styles: { backgroundColor: BADGE.backgroundColor } });
+    expect(clusterComponents([parent, ...badges(4)], cfg).clusters).toEqual([]);
+  });
+  it('counts a badge wrapped in a badge once', () => {
+    const outer = many(4, (i) => badge({ id: `o${i}` }));
+    const inner = many(4, (i) => badge({ id: `i${i}`, parentId: `o${i}` }));
+    expect(clusterComponents([...outer, ...inner], cfg).clusters[0]!.totalInstances).toBe(4);
+  });
+  it('flags a badge with a different radius and weight, as info', () => {
+    const a = badgeClusters([...badges(6), badge({ styles: { borderRadius: '8px', fontWeight: '400' } })]);
+    expect(a.clusters[0]!.outliers).toHaveLength(1);
+    expect(a.issues).toHaveLength(1);
+    expect(a.issues[0]).toMatchObject({ ruleId: 'component/outlier-multiple', severity: 'info', confidence: 'heuristic' });
+  });
+});

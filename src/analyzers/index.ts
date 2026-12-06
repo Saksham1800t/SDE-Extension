@@ -55,7 +55,7 @@ export function analyze(frames: readonly FrameSnapshot[], partial: boolean, opts
 
   const elements = frames.flatMap((f) => f.elements);
   const components = clusterComponents(elements, config);
-  const discovered = discoverPatterns(elements, config, { button: components.variants.button, input: components.variants.input, card: 0, badge: 0 });
+  const discovered = discoverPatterns(elements, config, components.variants);
 
   // Muted rules (precision below target, PLAN §3) neither show up nor count.
   const muted = new Set(config.mutedRules);

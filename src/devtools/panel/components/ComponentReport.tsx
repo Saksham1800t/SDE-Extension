@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { CLUSTER_PROPERTIES } from '../../../analyzers/component-cluster';
+import { propertiesOf } from '../../../analyzers/component-cluster';
 import type { ComponentCluster } from '../../../types/audit';
 import { itemsForCluster, overlayStore } from '../stores/overlay-store';
 import { Badge, btnPressed, btnSecondary, CheckCircleIcon, ChevronIcon, ClipboardIcon, EyeIcon, SectionTitle, StateCard, type Tone } from './ui';
@@ -23,7 +23,7 @@ function ClusterCard({ cluster, onCopyCluster }: { cluster: ComponentCluster; on
         <div className="flex flex-wrap items-center gap-2">
           {swatch.startsWith('#') && <span className="h-4 w-4 rounded border border-line-strong" style={{ backgroundColor: swatch }} aria-hidden />}
           <h4 className="font-bold">
-            {cluster.componentType} <span className="font-normal text-fg-2">· {cluster.sizeBucket} · {form === 'aria' ? 'custom role' : form === 'link' ? 'styled link' : `<${form}>`}{cluster.clusterId.endsWith(':icon') ? ' · icon-only' : ''}</span>
+            {cluster.componentType} <span className="font-normal text-fg-2">· {cluster.sizeBucket} · {form === 'aria' ? 'custom role' : form === 'link' ? 'styled link' : form === 'card' || form === 'badge' ? 'detected by style' : `<${form}>`}{cluster.clusterId.endsWith(':icon') ? ' · icon-only' : ''}</span>
           </h4>
           <span className="text-xs text-fg-2">{cluster.totalInstances} instance{cluster.totalInstances === 1 ? '' : 's'}</span>
           <Badge tone="accent" className="!font-medium">{cluster.detectionConfidence}</Badge>
@@ -40,7 +40,7 @@ function ClusterCard({ cluster, onCopyCluster }: { cluster: ComponentCluster; on
           <caption className="sr-only">Recommended spec</caption>
           <thead className="text-fg-3"><tr><th className="pr-3 font-medium">Property</th><th className="pr-3 font-medium">Most common</th><th className="font-medium">Agreement</th></tr></thead>
           <tbody>
-            {CLUSTER_PROPERTIES.map((p) => {
+            {propertiesOf(cluster.componentType).map((p) => {
               const s = cluster.recommendedSpec[p];
               return s && (
                 <tr key={p}><td className="pr-3 py-0.5">{p}</td><td className="pr-3 py-0.5 font-mono">{s.value}</td><td className="py-0.5">{Math.round(s.share * 100)}%</td></tr>
@@ -97,7 +97,7 @@ export function ComponentReport({ clusters, onCopyCluster }: { clusters: Compone
       <SectionTitle aside={<span className="text-xs text-fg-3">{clusters.length} group{clusters.length === 1 ? '' : 's'} · worst first</span>}>Components</SectionTitle>
       {clusters.length === 0 && (
         <StateCard icon={<CheckCircleIcon size={20} />} title="No components found">
-          <p className="max-w-[340px] text-sm text-fg-2">No buttons or form fields found.</p>
+          <p className="max-w-[340px] text-sm text-fg-2">No buttons, form fields, cards or badges found.</p>
         </StateCard>
       )}
       {withOutliers.length > 0 && <ul className="flex flex-col gap-2.5">{withOutliers.map((c) => <ClusterCard key={c.clusterId} cluster={c} {...(onCopyCluster ? { onCopyCluster } : {})} />)}</ul>}

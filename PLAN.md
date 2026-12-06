@@ -760,7 +760,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - Stylesheet index (tier 2 provenance) and cross-origin CSS fetch
 - Token import/adopt/export (CSS, Tailwind, W3C)
 - Typography and spacing analyzers
-- Card and badge clustering
+- Card and badge clustering (built, Revision 3.6)
 - Settings: rule toggles and thresholds (built, Revision 3.4); caps and debounce still to do
 - Cross-origin frame grants
 - APCA advisory, if the license is cleared
@@ -815,6 +815,14 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.6 (from Revision 3.5)
+1. **Card and badge clustering (§8.5).** Cards and badges are detected from their styles and grouped like buttons. Differences from the group's most common value are reported as `component/outlier-*` findings of severity **info** (not warning), because the detection is a guess from styles alone. Specifics:
+   - Cards compare corner radius, padding, border width and shadow; their height follows their content, so it is not compared. Cards are grouped by width tertile.
+   - A card is "likely" with at least 3 same-parent look-alike siblings (same `structuralSignature`), otherwise "heuristic"; a group is as weak as its weakest member. Badges are always "heuristic".
+   - Anything already detected as a button or form control is never a card or badge. A badge wrapped in a badge counts once.
+   - Variant counts for cards and badges now come from clustering instead of being fixed at 0.
+   - No finding appeared on the 15-site corpus, so the gate is unchanged. The rules have a seeded fixture (`tests/fixtures/cards-badges.html`), not corpus coverage. Their precision on real sites is unmeasured.
 
 ### Revision 3.5 (from Revision 3.4)
 1. **Rule caps by severity (§12.1).** `ruleCap` was one 30-point cap for every rule, so a rule that only warns (27 links whose accessible name differs from their visible text) cost as much as a critical failure, and an informational rule (22 duplicate ids) took 11 points. The cap is now 30 / 15 / 6 for critical / warning / info, by the highest severity among the rule's issues. Critical caps on the final score (§12.2) are unchanged. Calibration changed, so `schemaVersion` bumps and baselines will show a recalibration notice.
