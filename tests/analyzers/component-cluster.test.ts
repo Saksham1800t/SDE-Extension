@@ -303,8 +303,17 @@ describe('members', () => {
   it('lists the elements of the group in the page itself, with their selectors, up to a cap', () => {
     const els = buttons(5);
     const c = analyze(els).clusters[0]!;
-    expect(c.members).toEqual(els.map((e) => ({ elementId: e.id, selector: e.selector })));
+    expect(c.members).toEqual(els.map((e) => ({ elementId: e.id, selector: e.selector, ownText: true })));
     expect(analyze(buttons(60)).clusters[0]!.members).toHaveLength(40);
+  });
+  it('says which elements draw their own text: not those with child elements, which may color it themselves', () => {
+    const nested = btn({ childCount: 2 });
+    const empty = btn({ textLength: 0 });
+    const c = analyze([...buttons(3), nested, empty]).clusters[0]!;
+    const own = new Map(c.members!.map((m) => [m.elementId, m.ownText]));
+    expect(own.get(nested.id)).toBe(false);
+    expect(own.get(empty.id)).toBe(false);
+    expect([...own.values()].filter(Boolean)).toHaveLength(3);
   });
   it('leaves out elements from other frames, which the debugger probe cannot name', () => {
     const inFrame = many(3, () => ({ ...btn(), frameId: 2 }));

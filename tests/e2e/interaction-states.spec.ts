@@ -25,9 +25,9 @@ test('hover and keyboard focus: the button with neither is named, the disabled o
   await panel.getByTestId('states-run').click();
   await expect(panel.getByTestId('states-results')).toBeVisible({ timeout: 30_000 });
 
-  await expect(panel.getByTestId('states-summary')).toContainText('4 elements tried'); // the disabled one is not counted
-  await expect(panel.getByTestId('states-summary')).toContainText('3 show keyboard focus');
-  await expect(panel.getByTestId('states-summary')).toContainText('3 change on hover');
+  await expect(panel.getByTestId('states-summary')).toContainText('5 elements tried'); // the disabled one is not counted
+  await expect(panel.getByTestId('states-summary')).toContainText('4 show keyboard focus');
+  await expect(panel.getByTestId('states-summary')).toContainText('4 change on hover');
 
   const focus = panel.locator('[data-testid=state-finding][data-kind=no-focus-indicator]');
   const hover = panel.locator('[data-testid=state-finding][data-kind=no-hover-change]');
@@ -35,6 +35,13 @@ test('hover and keyboard focus: the button with neither is named, the disabled o
   await expect(hover).toHaveCount(1);
   await expect(focus).toHaveAttribute('data-selector', /#bare/);
   await expect(focus).toContainText(/keyboard/i);
+
+  // The pale hover is found from the colors read while hovered; the others stay readable.
+  const faint = panel.locator('[data-testid=state-finding][data-kind=low-contrast-in-state]');
+  await expect(faint).toHaveCount(1);
+  await expect(faint).toHaveAttribute('data-selector', /#faint/);
+  await expect(faint).toContainText(/hovered.*4\.5:1 needed/);
+  await expect(panel.getByTestId('states-summary')).toContainText('Text contrast was worked out for 5 of them');
   await expect(panel.getByTestId('states-failure')).toHaveCount(0);
 
   // The session ended and the page is untouched: no forced hover or focus, and the transition rule is gone.

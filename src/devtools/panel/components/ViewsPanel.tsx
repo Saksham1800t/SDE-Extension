@@ -110,7 +110,7 @@ function StatesSection({ onRun, clusters, busy }: { onRun: (targets: StateTarget
         <SectionTitle>Hover and keyboard focus</SectionTitle>
         <p className="flex items-start gap-1.5 text-sm text-fg-2">
           <InfoIcon size={14} className="mt-0.5 shrink-0" />
-          <span>Makes the browser treat the buttons, inputs and selects found by the scan as hovered, keyboard-focused and pressed, one at a time, and checks whether they look different. It uses the same debugger permission as the checks above and leaves the page as it was. Elements inside other frames or shadow trees are not covered.</span>
+          <span>Makes the browser treat the buttons, inputs and selects found by the scan as hovered, keyboard-focused and pressed, one at a time, and checks whether they look different and whether their text stays readable. It uses the same debugger permission as the checks above and leaves the page as it was. Elements inside other frames or shadow trees are not covered.</span>
         </p>
         <button type="button" className={btnPrimary} disabled={running || busy} onClick={() => onRun(pickStateTargets(clusters))} data-testid="states-run">
           {running ? 'Trying…' : a ? 'Run again' : 'Check hover and focus'}
@@ -124,7 +124,7 @@ function StatesSection({ onRun, clusters, busy }: { onRun: (targets: StateTarget
       {a && (
         <div className="space-y-2" data-testid="states-results">
           <p className="text-sm" data-testid="states-summary">
-            {a.summary.checked} element{a.summary.checked === 1 ? '' : 's'} tried: {a.summary.withFocusIndicator} show keyboard focus, {a.summary.withHoverChange} change on hover, {a.summary.withPressedChange} change when pressed.
+            {a.summary.checked} element{a.summary.checked === 1 ? '' : 's'} tried: {a.summary.withFocusIndicator} show keyboard focus, {a.summary.withHoverChange} change on hover, {a.summary.withPressedChange} change when pressed. Text contrast was worked out for {a.summary.contrastJudged} of them.
             {a.summary.unresolved > 0 && ` ${a.summary.unresolved} could not be found to try.`}
           </p>
           {a.findings.length === 0 ? (

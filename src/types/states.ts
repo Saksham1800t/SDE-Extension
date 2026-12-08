@@ -15,6 +15,16 @@ export interface StateTarget {
   group: string;
   /** What kind of component it is, for wording ("button", "input"). */
   kind: string;
+  /** The element draws its own text, so its own color and background say how readable that text is. */
+  ownText?: boolean;
+}
+
+/** What decides whether the element's text can be read in one state. */
+export interface TextLook {
+  color: string;
+  background: string;
+  /** A background image, filter or transparency is involved, so the two colors alone do not say what is seen. */
+  unclear: boolean;
 }
 
 export interface StateProbe extends StateTarget {
@@ -22,6 +32,8 @@ export interface StateProbe extends StateTarget {
   disabled: boolean;
   /** Which visual properties differ from the resting look (hover, focus) or from the hovered look (pressed). Empty: no visible change. */
   changes: Record<ProbeState, string[]>;
+  /** Only for elements that draw their own text. */
+  text?: { fontSizePx: number; fontWeight: number; looks: Record<'rest' | ProbeState, TextLook> };
 }
 
 export interface StateProbeResult {

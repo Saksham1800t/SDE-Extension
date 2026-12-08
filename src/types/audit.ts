@@ -54,7 +54,7 @@ export interface ComponentCluster {
   totalInstances: number;
   recommendedSpec: Record<string, { value: string; share: number }>;
   /** Members in the page's own frame, up to MAX_CLUSTER_MEMBERS: what the interaction-state check (PLAN §8.7b) is run on. */
-  members?: Array<{ elementId: string; selector: string }>;
+  members?: Array<{ elementId: string; selector: string; /** The element draws its own text: no child element could be coloring it differently. */ ownText?: boolean }>;
   outliers: Array<{
     elementId: string;
     selector: string;

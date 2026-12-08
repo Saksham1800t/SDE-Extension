@@ -6,7 +6,7 @@
 // An element is found by its selector, which must match exactly one element in the page's own document. (The planned alternative,
 // asking the content script's world for the element and turning that object into a node, is for a later step; it is what would reach
 // elements the selector cannot name.)
-import { PROBE_STATES, type ProbeState, type StateProbe, type StateProbeResult, type StateTarget } from '../types/states';
+import { PROBE_STATES, type ProbeState, type StateProbe, type StateProbeResult, type StateTarget, type TextLook } from '../types/states';
 
 export type Send = (method: string, params?: Record<string, unknown>) => Promise<unknown>;
 
@@ -30,6 +30,9 @@ const COMPARED_WITH: Record<ProbeState, 'rest' | 'hover'> = { hover: 'rest', 'fo
 
 export const FREEZE_RULE = '*, *::before, *::after { transition: none !important; animation: none !important; }';
 
+/** Read as well, but not compared: they say how large the text is. */
+const SIZE_PROPERTIES = ['font-size', 'font-weight'] as const;
+
 type Look = Record<string, string>;
 
 const asRecord = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
@@ -37,7 +40,7 @@ const asRecord = (v: unknown): Record<string, unknown> => (typeof v === 'object'
 async function lookOf(send: Send, nodeId: number): Promise<Look> {
   const reply = asRecord(await send('CSS.getComputedStyleForNode', { nodeId }));
   const look: Look = {};
-  const wanted = new Set<string>(VISUAL_PROPERTIES);
+  const wanted = new Set<string>([...VISUAL_PROPERTIES, ...SIZE_PROPERTIES]);
   const list = Array.isArray(reply.computedStyle) ? reply.computedStyle : [];
   for (const entry of list) {
     const e = asRecord(entry);
@@ -62,6 +65,12 @@ function isDisabled(attributes: unknown): boolean {
   return false;
 }
 
+const textLook = (look: Look): TextLook => ({
+  color: look.color ?? '',
+  background: look['background-color'] ?? '',
+  unclear: (look['background-image'] ?? 'none') !== 'none' || (look.filter ?? 'none') !== 'none' || Number.parseFloat(look.opacity ?? '1') < 1,
+});
+
 async function probeOne(send: Send, rootId: number, target: StateTarget): Promise<StateProbe | null> {
   let nodeId: number;
   try {
@@ -85,7 +94,14 @@ async function probeOne(send: Send, rootId: number, target: StateTarget): Promis
   } finally {
     await send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }).catch(() => undefined); // the page must not be left "hovered"
   }
-  return { ...target, disabled: isDisabled(attributes), changes };
+  const text = target.ownText
+    ? {
+        fontSizePx: Number.parseFloat(looks.rest!['font-size'] ?? '') || 16,
+        fontWeight: Number.parseInt(looks.rest!['font-weight'] ?? '', 10) || 400,
+        looks: { rest: textLook(looks.rest!), hover: textLook(looks.hover!), 'focus-visible': textLook(looks['focus-visible']!), active: textLook(looks.active!) },
+      }
+    : undefined;
+  return { ...target, disabled: isDisabled(attributes), changes, ...(text ? { text } : {}) };
 }
 
 /** Looks at each target in turn. Throws when the debugger cannot be used at all; a target that cannot be found is only counted. */

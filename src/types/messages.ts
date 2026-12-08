@@ -154,12 +154,20 @@ function isPreset(v: unknown): v is ViewportPreset {
 }
 
 function isStateTarget(v: unknown): v is StateTarget {
-  return isRecord(v) && isStr(v.elementId) && v.elementId.length <= 100 && isStr(v.selector) && v.selector.length > 0 && v.selector.length <= 2000 && isStr(v.group) && v.group.length <= 200 && isStr(v.kind) && v.kind.length <= 40;
+  return isRecord(v) && isStr(v.elementId) && v.elementId.length <= 100 && isStr(v.selector) && v.selector.length > 0 && v.selector.length <= 2000 && isStr(v.group) && v.group.length <= 200 && isStr(v.kind) && v.kind.length <= 40 && (v.ownText === undefined || isBool(v.ownText));
+}
+
+function isTextInfo(v: unknown): boolean {
+  if (!isRecord(v) || !isNum(v.fontSizePx) || !isNum(v.fontWeight) || !isRecord(v.looks)) return false;
+  const looks = v.looks;
+  const isLook = (l: unknown) => isRecord(l) && isStr(l.color) && l.color.length <= 100 && isStr(l.background) && l.background.length <= 100 && isBool(l.unclear);
+  return isLook(looks.rest) && PROBE_STATES.every((st) => isLook(looks[st]));
 }
 
 function isStateProbe(p: unknown): boolean {
   if (!isStateTarget(p)) return false;
-  const rest = p as unknown as { disabled?: unknown; changes?: unknown };
+  const rest = p as unknown as { disabled?: unknown; changes?: unknown; text?: unknown };
+  if (rest.text !== undefined && !isTextInfo(rest.text)) return false;
   const names = (c: unknown) => Array.isArray(c) && c.length <= 40 && c.every((n) => isStr(n) && n.length <= 40);
   return isBool(rest.disabled) && isRecord(rest.changes) && PROBE_STATES.every((st) => names((rest.changes as Record<string, unknown>)[st]));
 }

@@ -114,6 +114,16 @@ describe('interaction state messages', () => {
     expect(isPanelToWorker({ kind: 'cdp/probe-states', tabId: 1, targets: [{ elementId: 'e' }] })).toBe(false);
     expect(isPanelToWorker({ kind: 'cdp/probe-states', tabId: 'x', targets: [] })).toBe(false);
   });
+  it('checks the text colors when they are sent', () => {
+    const look = { color: 'rgb(0, 0, 0)', background: 'rgb(255, 255, 255)', unclear: false };
+    const text = { fontSizePx: 14, fontWeight: 400, looks: { rest: look, hover: look, 'focus-visible': look, active: look } };
+    const send = (t: unknown) => isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [{ ...probe, text: t }], unresolved: 0 } });
+    expect(send(text)).toBe(true);
+    expect(send({ ...text, looks: { rest: look } })).toBe(false);
+    expect(send({ ...text, looks: { ...text.looks, hover: { ...look, color: 'x'.repeat(101) } } })).toBe(false);
+    expect(send({ ...text, fontSizePx: 'big' })).toBe(false);
+    expect(isPanelToWorker({ kind: 'cdp/probe-states', tabId: 1, targets: [{ ...target, ownText: 'yes' }] })).toBe(false);
+  });
   it('reads the result the worker sends back', () => {
     expect(isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [probe], unresolved: 2 } })).toBe(true);
     expect(isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [{ ...probe, disabled: 'no' }], unresolved: 0 } })).toBe(false);

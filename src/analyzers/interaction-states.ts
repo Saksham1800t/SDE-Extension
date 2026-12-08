@@ -1,7 +1,10 @@
 // What the interaction-state probe (PLAN §8.7c) found, turned into findings. Pure: takes the probe result, returns a list.
 // These are kept apart from the page's score: they come from a run the person starts, with the debugger, not from the scan.
 import type { ComponentCluster } from '../types/audit';
-import { MAX_PROBE_TARGETS, type StateProbe, type StateProbeResult, type StateTarget } from '../types/states';
+import { DEFAULT_RULE_CONFIG } from '../types/config';
+import { MAX_PROBE_TARGETS, PROBE_STATES, type ProbeState, type StateProbe, type StateProbeResult, type StateTarget, type TextLook } from '../types/states';
+import { contrastRatio, isLargeText, over, parseColor } from './contrast';
+import { round } from './parse';
 
 /** Only elements a person can reach with a keyboard or pointer. Cards and badges are not expected to react. */
 const INTERACTIVE = new Set(['button', 'input', 'select']);
@@ -19,13 +22,13 @@ export function pickStateTargets(clusters: readonly ComponentCluster[]): StateTa
     if (!INTERACTIVE.has(c.componentType)) continue;
     for (const m of (c.members ?? []).slice(0, MAX_PER_GROUP)) {
       if (out.length >= MAX_PROBE_TARGETS) return out;
-      out.push({ elementId: m.elementId, selector: m.selector, group: c.clusterId, kind: c.componentType });
+      out.push({ elementId: m.elementId, selector: m.selector, group: c.clusterId, kind: c.componentType, ownText: m.ownText === true });
     }
   }
   return out;
 }
 
-export type StateFindingKind = 'no-focus-indicator' | 'no-hover-change';
+export type StateFindingKind = 'no-focus-indicator' | 'no-hover-change' | 'low-contrast-in-state';
 
 export interface StateFinding {
   id: string;
@@ -66,12 +69,58 @@ const noHover = (p: StateProbe, changing: number, total: number): StateFinding =
   group: p.group,
 });
 
+const STATE_WORDS: Record<ProbeState, string> = { hover: 'hovered', 'focus-visible': 'focused with the keyboard', active: 'pressed' };
+
+/** The contrast of the text against the element's own background, or null when the two colors do not settle it. */
+export function textContrast(look: TextLook): number | null {
+  if (look.unclear) return null;
+  const background = parseColor(look.background);
+  const color = parseColor(look.color);
+  if (!background || !color || background.a < 1) return null; // what shows through is not known from here
+  return contrastRatio(over(color, background), background);
+}
+
+/**
+ * States in which the text becomes harder to read than WCAG AA allows. Text that is already too faint at rest is left to the
+ * scan's accessibility checks, so only what a state brings about is reported here.
+ */
+function lowContrast(p: StateProbe): { finding: StateFinding | null; judged: boolean } {
+  if (!p.text) return { finding: null, judged: false };
+  const { looks, fontSizePx, fontWeight } = p.text;
+  const needed = isLargeText(fontSizePx, fontWeight, DEFAULT_RULE_CONFIG) ? DEFAULT_RULE_CONFIG.contrastAALarge : DEFAULT_RULE_CONFIG.contrastAA;
+  const atRest = textContrast(looks.rest);
+  const ratios = PROBE_STATES.map((state) => ({ state, ratio: textContrast(looks[state]), look: looks[state] }));
+  const judged = ratios.some((r) => r.ratio !== null);
+  if (atRest !== null && atRest < needed) return { finding: null, judged };
+  const failing = ratios.filter((r): r is typeof r & { ratio: number } => r.ratio !== null && r.ratio < needed && (r.look.color !== looks.rest.color || r.look.background !== looks.rest.background));
+  if (failing.length === 0) return { finding: null, judged };
+  const worst = failing.reduce((a, b) => (b.ratio < a.ratio ? b : a));
+  const when = failing.map((f) => STATE_WORDS[f.state]).join(', ');
+  return {
+    judged,
+    finding: {
+      id: `low-contrast-in-state::${p.elementId}`,
+      kind: 'low-contrast-in-state',
+      severity: 'warning',
+      confidence: 'likely',
+      title: `Text on a ${p.kind} drops to ${round(worst.ratio, 2)}:1 when it is ${when} (${needed}:1 needed)`,
+      explanation: `Not too faint at rest, but too faint in a state: ${worst.look.color} on ${worst.look.background} when ${STATE_WORDS[worst.state]} (WCAG 1.4.3 Contrast).`,
+      fix: 'Keep the text and background of every state far enough apart: darken the background or lighten the text for that state.',
+      elementId: p.elementId,
+      selector: p.selector,
+      group: p.group,
+    },
+  };
+}
+
 export interface StateSummary {
   checked: number;
   /** Not counting disabled elements. */
   withFocusIndicator: number;
   withHoverChange: number;
   withPressedChange: number;
+  /** Elements whose text contrast could be worked out in at least one state. */
+  contrastJudged: number;
   /** Elements the probe could not find in the page. */
   unresolved: number;
 }
@@ -85,6 +134,13 @@ export function analyzeStates(result: StateProbeResult): StateAnalysis {
   const live = result.probes.filter((p) => !p.disabled);
   const findings: StateFinding[] = [];
   for (const p of live) if (p.changes['focus-visible'].length === 0) findings.push(noFocus(p));
+
+  let contrastJudged = 0;
+  for (const p of live) {
+    const { finding, judged } = lowContrast(p);
+    if (judged) contrastJudged++;
+    if (finding) findings.push(finding);
+  }
 
   const groups = new Map<string, StateProbe[]>();
   for (const p of live) groups.set(p.group, [...(groups.get(p.group) ?? []), p]);
@@ -102,6 +158,7 @@ export function analyzeStates(result: StateProbeResult): StateAnalysis {
       withFocusIndicator: live.filter((p) => p.changes['focus-visible'].length > 0).length,
       withHoverChange: live.filter((p) => p.changes.hover.length > 0).length,
       withPressedChange: live.filter((p) => p.changes.active.length > 0).length,
+      contrastJudged,
       unresolved: result.unresolved,
     },
   };

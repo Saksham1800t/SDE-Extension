@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { probeStates, FREEZE_RULE, FORCED, type Send } from '../../src/background/cdp-states';
-import { analyzeStates, pickStateTargets, MAX_PER_GROUP } from '../../src/analyzers/interaction-states';
-import { MAX_PROBE_TARGETS, type StateProbe, type StateTarget } from '../../src/types/states';
+import { analyzeStates, pickStateTargets, textContrast, MAX_PER_GROUP } from '../../src/analyzers/interaction-states';
+import { MAX_PROBE_TARGETS, type StateProbe, type StateTarget, type TextLook } from '../../src/types/states';
 import type { ComponentCluster } from '../../src/types/audit';
 
 // ---- a page, as the debugger would describe it ------------------------------------------------------------------------------
@@ -146,6 +146,22 @@ describe('probing states through the debugger', () => {
     expect(r.probes[0]!.changes['focus-visible']).toEqual([]);
   });
 
+  it('reads text colors in each state only for elements that draw their own text', async () => {
+    const p = fakePage([{ selector: '#a', rest: { ...REST, 'font-size': '14px', 'font-weight': '500', 'background-image': 'none', filter: 'none', opacity: '1' }, on: { hover: { 'background-color': 'rgb(1, 2, 3)' } } }]);
+    const without = await probeStates(p.send, [target('#a')]);
+    expect(without.probes[0]!.text).toBeUndefined();
+    const own = await probeStates(p.send, [{ ...target('#a'), ownText: true }]);
+    expect(own.probes[0]!.text).toMatchObject({ fontSizePx: 14, fontWeight: 500 });
+    expect(own.probes[0]!.text!.looks.rest).toEqual({ color: 'rgb(0, 0, 0)', background: 'rgb(240, 240, 240)', unclear: false });
+    expect(own.probes[0]!.text!.looks.hover.background).toBe('rgb(1, 2, 3)');
+  });
+
+  it('marks a look unclear when an image, filter or transparency is involved', async () => {
+    const p = fakePage([{ selector: '#a', rest: { ...REST, 'background-image': 'none', filter: 'none', opacity: '1' }, on: { hover: { 'background-image': 'linear-gradient(red, blue)' }, 'focus-visible': { filter: 'brightness(1.2)' }, active: { opacity: '0.5' } } }]);
+    const looks = (await probeStates(p.send, [{ ...target('#a'), ownText: true }])).probes[0]!.text!.looks;
+    expect([looks.rest.unclear, looks.hover.unclear, looks['focus-visible'].unclear, looks.active.unclear]).toEqual([false, true, true, true]);
+  });
+
   it('only looks at the properties that make a state visible', async () => {
     const p = fakePage([{ selector: '#a', rest: { ...REST, width: '10px' }, on: { hover: { width: '20px' } } }]);
     const r = await probeStates(p.send, [target('#a')]);
@@ -165,7 +181,7 @@ describe('findings', () => {
     const { findings, summary } = analyzeStates({ probes: [probe('a'), probe('b', { focus: false })], unresolved: 3 });
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({ kind: 'no-focus-indicator', severity: 'warning', confidence: 'likely', elementId: 'b' });
-    expect(summary).toEqual({ checked: 2, withFocusIndicator: 1, withHoverChange: 2, withPressedChange: 0, unresolved: 3 });
+    expect(summary).toEqual({ checked: 2, withFocusIndicator: 1, withHoverChange: 2, withPressedChange: 0, contrastJudged: 0, unresolved: 3 });
   });
 
   it('does not expect a disabled element to react', () => {
@@ -202,6 +218,61 @@ describe('findings', () => {
   });
 });
 
+// ---- text contrast in a state -------------------------------------------------------------------------------------------------
+
+const look = (color: string, background: string, unclear = false): TextLook => ({ color, background, unclear });
+const WHITE_ON_BLUE = look('rgb(255, 255, 255)', 'rgb(37, 99, 235)'); // 5.17:1
+const WHITE_ON_PALE = look('rgb(255, 255, 255)', 'rgb(191, 219, 254)'); // about 1.4:1
+const WHITE_ON_MID = look('rgb(255, 255, 255)', 'rgb(59, 130, 246)'); // 3.68:1
+
+const withLooks = (looks: Partial<Record<'rest' | 'hover' | 'focus-visible' | 'active', TextLook>>, o: { size?: number; weight?: number; disabled?: boolean } = {}): StateProbe => ({
+  ...probe('t', { disabled: o.disabled ?? false }),
+  ownText: true,
+  text: { fontSizePx: o.size ?? 14, fontWeight: o.weight ?? 500, looks: { rest: WHITE_ON_BLUE, hover: WHITE_ON_BLUE, 'focus-visible': WHITE_ON_BLUE, active: WHITE_ON_BLUE, ...looks } },
+});
+const contrastFindings = (p: StateProbe) => analyzeStates({ probes: [p], unresolved: 0 }).findings.filter((f) => f.kind === 'low-contrast-in-state');
+
+describe('text contrast in a state', () => {
+  it('works out the ratio from the two colors, and not when they do not settle it', () => {
+    expect(textContrast(WHITE_ON_BLUE)).toBeCloseTo(5.17, 1);
+    expect(textContrast(look('rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'))).toBeNull(); // transparent: something shows through
+    expect(textContrast(look('rgb(255, 255, 255)', 'rgb(0, 0, 0)', true))).toBeNull();
+    expect(textContrast(look('nonsense', 'rgb(0, 0, 0)'))).toBeNull();
+    expect(textContrast(look('rgba(255, 255, 255, 0.5)', 'rgb(0, 0, 0)'))).toBeLessThan(textContrast(look('rgb(255, 255, 255)', 'rgb(0, 0, 0)'))!);
+  });
+
+  it('reports a state that makes readable text too faint, once, naming the states and the worst ratio', () => {
+    const found = contrastFindings(withLooks({ hover: WHITE_ON_PALE, active: WHITE_ON_MID }));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ severity: 'warning', confidence: 'likely', elementId: 't' });
+    expect(found[0]!.title).toMatch(/drops to 1\.\d+:1 when it is hovered, pressed \(4\.5:1 needed\)/);
+    expect(found[0]!.explanation).toContain('rgb(191, 219, 254)');
+  });
+
+  it('asks less of large text', () => {
+    expect(contrastFindings(withLooks({ hover: WHITE_ON_MID }, { size: 24 }))).toEqual([]);
+    expect(contrastFindings(withLooks({ hover: WHITE_ON_MID }, { size: 19, weight: 700 }))).toEqual([]);
+    expect(contrastFindings(withLooks({ hover: WHITE_ON_MID }, { size: 19 }))).toHaveLength(1);
+  });
+
+  it('leaves text that is already too faint at rest to the accessibility checks', () => {
+    expect(contrastFindings(withLooks({ rest: WHITE_ON_PALE, hover: WHITE_ON_PALE, 'focus-visible': WHITE_ON_PALE, active: WHITE_ON_PALE }))).toEqual([]);
+  });
+
+  it('judges a state of a button with no background at rest', () => {
+    const ghost = look('rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)');
+    expect(contrastFindings(withLooks({ rest: ghost, hover: WHITE_ON_PALE, 'focus-visible': ghost, active: ghost }))).toHaveLength(1);
+  });
+
+  it('counts what could be judged, and says nothing about disabled or unclear ones', () => {
+    expect(contrastFindings(withLooks({ hover: WHITE_ON_PALE }, { disabled: true }))).toEqual([]);
+    const unclear = look('rgb(255, 255, 255)', 'rgb(255, 255, 255)', true);
+    const a = analyzeStates({ probes: [withLooks({ rest: unclear, hover: unclear, 'focus-visible': unclear, active: unclear }), withLooks({}), probe('no-text')], unresolved: 0 });
+    expect(a.summary.contrastJudged).toBe(1);
+    expect(a.findings.filter((f) => f.kind === 'low-contrast-in-state')).toEqual([]);
+  });
+});
+
 // ---- which elements are tried -------------------------------------------------------------------------------------------------
 
 const cluster = (id: string, componentType: ComponentCluster['componentType'], n: number): ComponentCluster => ({
@@ -213,7 +284,10 @@ describe('choosing what to try', () => {
   it('takes buttons, inputs and selects, not cards or badges', () => {
     const t = pickStateTargets([cluster('b', 'button', 2), cluster('c', 'card', 5), cluster('g', 'badge', 5), cluster('i', 'input', 1), cluster('s', 'select', 1)]);
     expect(t.map((x) => x.kind)).toEqual(['button', 'button', 'input', 'select']);
-    expect(t[0]).toEqual({ elementId: 'b-0', selector: '.b-0', group: 'b', kind: 'button' });
+    expect(t[0]).toEqual({ elementId: 'b-0', selector: '.b-0', group: 'b', kind: 'button', ownText: false });
+    const withText = cluster('x', 'button', 1);
+    withText.members![0]!.ownText = true;
+    expect(pickStateTargets([withText])[0]!.ownText).toBe(true);
   });
   it('caps a group, and the whole run', () => {
     expect(pickStateTargets([cluster('b', 'button', 50)])).toHaveLength(MAX_PER_GROUP);

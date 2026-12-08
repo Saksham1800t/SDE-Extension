@@ -238,6 +238,9 @@ function modeOf(values: readonly string[]): { value: string; count: number } {
 
 const MAX_CLUSTER_MEMBERS = 40;
 
+/** Fields draw their own text; anything else must hold text itself and have no child element that might color it differently. */
+const hasOwnText = (e: ElementSnapshot): boolean => e.tagName === 'input' || e.tagName === 'select' || e.tagName === 'textarea' || (e.childCount === 0 && (e.hasText ?? e.textLength > 0));
+
 function buildCluster(clusterId: string, type: ComponentType, bucket: Bucket, confidence: Confidence, members: Member[], cfg: RuleConfig): ComponentCluster {
   const props = propertiesOf(type);
   const table = members.map((m) => Object.fromEntries(props.map((p) => [p, propertyValue(m.el, p, cfg)])) as Record<ClusterProperty, string>);
@@ -272,7 +275,7 @@ function buildCluster(clusterId: string, type: ComponentType, bucket: Bucket, co
     consistencyScore: round(100 * (1 - deviations / (members.length * props.length)), 1),
     totalInstances: members.length,
     recommendedSpec: spec,
-    members: members.filter((m) => m.el.frameId === 0).slice(0, MAX_CLUSTER_MEMBERS).map((m) => ({ elementId: m.el.id, selector: m.el.selector })),
+    members: members.filter((m) => m.el.frameId === 0).slice(0, MAX_CLUSTER_MEMBERS).map((m) => ({ elementId: m.el.id, selector: m.el.selector, ownText: hasOwnText(m.el) })),
     outliers,
   };
 }

@@ -772,7 +772,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - **Day-1 spike:** element ↔ CDP node mapping (§7.3) on Chrome and Edge (by selector, built in Revision 3.15; the isolated-world route is still to do)
 - Session manager with conflict handling (built, Revision 3.13)
 - Multi-viewport audit (built, Revision 3.13)
-- Interaction-state and dark-mode audit (§8.7b) (dark mode built, Revision 3.14; hover and keyboard focus built, Revision 3.15; contrast per state and the motion and forced-colors checks still to do)
+- Interaction-state and dark-mode audit (§8.7b) (dark mode built, Revision 3.14; hover and keyboard focus built, Revision 3.15; contrast per state, Revision 3.20; the motion and forced-colors checks still to do)
 - Tier 1 matched-style provenance
 - Interactive keyboard check (Tab walk, traps, obscured focus built, Revision 3.16; per-stop focus ring and listener inspection still to do)
 - Guarded activation testing on dev origins only
@@ -816,6 +816,14 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.20 (from Revision 3.19)
+1. **Text contrast in each interaction state (v0.3, §8.7b).** The "Hover and keyboard focus" check now also says when a state makes an element's text too faint: it reads the text color, the element's own background color and the text size under rest, hover, keyboard focus and press, and reports (**likely**, warning; WCAG 1.4.3) an element whose text drops below 4.5:1 (3:1 for large text) in a state. One finding per element, naming the states and the worst ratio.
+   - **Only what a state brings about.** Text that is already too faint at rest is left to the scan's accessibility checks, so nothing is reported twice. A state counts only if its text color or background differs from rest.
+   - **Only what the two colors settle.** It is judged when the element draws its own text (a field, or an element with text and no child elements, since a child may set its own color) and its own background is opaque with no background image, filter or transparency. Anything else is not judged, never guessed; the panel says for how many elements contrast was worked out. A button with no background at rest and a solid one on hover is judged for the hover. Transparency applied by an ancestor is not accounted for.
+   - Component groups' member lists now carry `ownText`; the probe returns the colors only for those. The ratio math is the same as the scan's (`analyzers/contrast.ts`). Like the rest of this check it is not part of the score.
+   - Tests: the ratio and when it is withheld, large text, already-faint-at-rest, a ghost button, disabled and unclear looks, what the probe reads, which members draw their own text, message guards, and the e2e fixture gained a button whose hover turns pale (found; the others are not).
+   - Still not built from §8.7b: the `:disabled`-styled variant and the `prefers-reduced-motion` and `forced-colors` smoke checks.
 
 ### Revision 3.19 (from Revision 3.18)
 1. **Rename a baseline and choose the pages it applies to (v0.5).** The Baseline tab has an "Edit" button next to the baseline picker, opening a small form with the name and an "Applies to" pattern (`*` stands for any part that changes, for example `https://shop.test/products/*`). A baseline was saved for the exact page it was taken on; this lets one cover a family of pages (the matcher already understood `*`, so only the editing was missing).
