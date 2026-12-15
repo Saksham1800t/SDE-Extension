@@ -7,6 +7,7 @@ import type { StateTarget } from '../../../types/states';
 import { schemeStore, viewportStore, type EmulationStore } from '../stores/emulation-store';
 import { WALK_END_TEXT } from '../../../analyzers/keyboard-walk';
 import { keyboardStore } from '../stores/keyboard-store';
+import { motionStore } from '../stores/motion-store';
 import { statesStore } from '../stores/states-store';
 import { btnPrimary, InfoIcon, SectionTitle } from './ui';
 
@@ -197,8 +198,56 @@ function KeyboardSection({ onRun, busy }: { onRun: () => void; busy: boolean }) 
   );
 }
 
+function MotionSection({ onRun, busy }: { onRun: () => void; busy: boolean }) {
+  const run = useSyncExternalStore(motionStore.subscribe, motionStore.getState);
+  const running = run.status === 'running';
+  const a = run.analysis;
+  return (
+    <div className="space-y-3" data-testid="motion-section">
+      <div className="space-y-2">
+        <SectionTitle>Reduced motion</SectionTitle>
+        <p className="flex items-start gap-1.5 text-sm text-fg-2">
+          <InfoIcon size={14} className="mt-0.5 shrink-0" />
+          <span>Lists what is animating on the page, asks the browser to behave as if “reduce motion” were chosen, and lists it again, to find movement that carries on for people who asked for less of it. Nothing is paused or changed; the setting is put back afterwards.</span>
+        </p>
+        <button type="button" className={btnPrimary} disabled={running || busy} onClick={onRun} data-testid="motion-run">
+          {running ? 'Looking…' : a ? 'Run again' : 'Check reduced motion'}
+        </button>
+        {run.failure && (
+          <p role="alert" className="rounded-lg border border-err-line bg-err-bg px-3 py-2 text-sm text-err" data-testid="motion-failure" data-kind={run.failure.kind}>
+            {run.failure.message}
+          </p>
+        )}
+      </div>
+      {a && (
+        <div className="space-y-2" data-testid="motion-results">
+          <p className="text-sm" data-testid="motion-summary">
+            {a.summary.longBefore === 0
+              ? 'Nothing on the page keeps moving for long.'
+              : `${a.summary.longBefore} long-running or endless animation${a.summary.longBefore === 1 ? '' : 's'}: ${a.summary.stopped} stopped with reduced motion, ${a.summary.persistent} did not.`}
+          </p>
+          {a.findings.length > 0 && (
+            <ul className="flex flex-col gap-2 text-sm">
+              {a.findings.map((f) => (
+                <li key={f.id} className="flex flex-col gap-0.5" data-testid="motion-finding" data-name={f.name}>
+                  <span className={TONE[f.severity]}>{f.title}</span>
+                  <code className="break-all text-xs text-fg-2">{f.path}</code>
+                  <span className="text-xs text-fg-2">{f.explanation}</span>
+                  <span className="text-xs text-fg-2">{f.fix}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs text-fg-2">Only animations that start by themselves and run for more than five seconds are counted. These are not part of the score.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   onRunViewports: () => void;
+  onRunMotion: () => void;
   onRunKeyboard: () => void;
   onRunSchemes: () => void;
   onRunStates: (targets: StateTarget[]) => void;
@@ -208,11 +257,12 @@ interface Props {
 }
 
 /** The same page under other conditions, through the opt-in debugger permission: other screen sizes, and the light and dark color schemes. */
-export function ViewsPanel({ onRunViewports, onRunSchemes, onRunStates, onRunKeyboard, clusters, scanning }: Props) {
+export function ViewsPanel({ onRunViewports, onRunSchemes, onRunStates, onRunKeyboard, onRunMotion, clusters, scanning }: Props) {
   const sizes = useSyncExternalStore(viewportStore.subscribe, viewportStore.getState);
   const schemes = useSyncExternalStore(schemeStore.subscribe, schemeStore.getState);
   const states = useSyncExternalStore(statesStore.subscribe, statesStore.getState);
   const keyboard = useSyncExternalStore(keyboardStore.subscribe, keyboardStore.getState);
+  const motion = useSyncExternalStore(motionStore.subscribe, motionStore.getState);
   const other = (r: { status: string }) => r.status === 'running';
   return (
     <div className="space-y-6" data-testid="views-panel">
@@ -223,7 +273,7 @@ export function ViewsPanel({ onRunViewports, onRunSchemes, onRunStates, onRunKey
         intro={`Shows this page at ${VIEWPORT_PRESETS.map((p) => p.label).join(', ')} and scans each. It uses the browser's debugger, so Chrome asks for permission once and shows “started debugging this browser” while it runs. The page is put back afterwards. If you have DevTools device mode on, turn it off first: ending the run clears it.`}
         start="Scan at other sizes"
         onRun={onRunViewports}
-        busy={scanning || other(schemes) || other(states) || other(keyboard)}
+        busy={scanning || other(schemes) || other(states) || other(keyboard) || other(motion)}
         columnTitle="Size"
         footnote="Each size was scanned fully, with the accessibility checks. The report above is the page at its real size."
       />
@@ -234,12 +284,13 @@ export function ViewsPanel({ onRunViewports, onRunSchemes, onRunStates, onRunKey
         intro="Shows this page with a light and then a dark color scheme preferred, and scans each, so text that is readable in one and not the other shows up. It uses the same debugger permission and bar as screen sizes, and the page's own setting is put back afterwards. Pages that do not change with the color scheme will give the same result twice."
         start="Scan light and dark"
         onRun={onRunSchemes}
-        busy={scanning || other(sizes) || other(states) || other(keyboard)}
+        busy={scanning || other(sizes) || other(states) || other(keyboard) || other(motion)}
         columnTitle="Scheme"
         footnote="Each scheme was scanned fully, with the accessibility checks. The report above is the page as your browser shows it."
       />
-      <StatesSection onRun={onRunStates} clusters={clusters} busy={scanning || other(sizes) || other(schemes) || other(keyboard)} />
-      <KeyboardSection onRun={onRunKeyboard} busy={scanning || other(sizes) || other(schemes) || other(states)} />
+      <StatesSection onRun={onRunStates} clusters={clusters} busy={scanning || other(sizes) || other(schemes) || other(keyboard) || other(motion)} />
+      <KeyboardSection onRun={onRunKeyboard} busy={scanning || other(sizes) || other(schemes) || other(states) || other(motion)} />
+      <MotionSection onRun={onRunMotion} busy={scanning || other(sizes) || other(schemes) || other(states) || other(keyboard)} />
     </div>
   );
 }

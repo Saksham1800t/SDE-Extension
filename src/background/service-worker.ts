@@ -2,6 +2,7 @@ import contentScript from '../content/index.ts?script';
 import { PORT_NAME, isContentToWorker, isPanelToWorker, type PanelToWorker, type PhaseInfo, type WorkerToContent, type WorkerToPanel } from '../types/messages';
 import { CdpError, createCdpManager, type DebuggerApi } from './cdp';
 import { walkKeyboard } from './cdp-keyboard';
+import { probeMotion } from './cdp-motion';
 import { probeStates } from './cdp-states';
 import { originToPattern, scriptIdForPattern } from './origin-pattern';
 
@@ -66,6 +67,20 @@ async function walk(msg: Extract<PanelToWorker, { kind: 'cdp/walk-keyboard' }>, 
   try {
     const result = await cdp().withSession(msg.tabId, (send) => walkKeyboard(send));
     return { kind: 'cdp/keyboard', tabId: msg.tabId, result };
+  } catch (e) {
+    const failure = e instanceof CdpError ? e.failure : 'error';
+    return { kind: 'cdp/state', tabId: msg.tabId, state: 'failed', failure, message: e instanceof Error ? e.message : String(e) };
+  } finally {
+    if (!cdp().isOpen(msg.tabId)) cdpOwner.delete(msg.tabId);
+  }
+}
+
+async function motion(msg: Extract<PanelToWorker, { kind: 'cdp/probe-motion' }>, port: chrome.runtime.Port): Promise<WorkerToPanel> {
+  if (!debuggerApi()) return { kind: 'cdp/state', tabId: msg.tabId, state: 'failed', failure: 'permission', message: 'The debugger permission has not been granted.' };
+  cdpOwner.set(msg.tabId, port);
+  try {
+    const result = await cdp().withSession(msg.tabId, (send) => probeMotion(send));
+    return { kind: 'cdp/motion', tabId: msg.tabId, result };
   } catch (e) {
     const failure = e instanceof CdpError ? e.failure : 'error';
     return { kind: 'cdp/state', tabId: msg.tabId, state: 'failed', failure, message: e instanceof Error ? e.message : String(e) };
@@ -196,6 +211,8 @@ async function handle(msg: PanelToWorker, port: chrome.runtime.Port): Promise<Wo
       return probe(msg, port);
     case 'cdp/walk-keyboard':
       return walk(msg, port);
+    case 'cdp/probe-motion':
+      return motion(msg, port);
     case 'cdp/release':
       return releaseTab(msg.tabId);
   }

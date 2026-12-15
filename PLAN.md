@@ -772,7 +772,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - **Day-1 spike:** element ↔ CDP node mapping (§7.3) on Chrome and Edge (by selector, built in Revision 3.15; the isolated-world route is still to do)
 - Session manager with conflict handling (built, Revision 3.13)
 - Multi-viewport audit (built, Revision 3.13)
-- Interaction-state and dark-mode audit (§8.7b) (dark mode built, Revision 3.14; hover and keyboard focus built, Revision 3.15; contrast per state, Revision 3.20; the motion and forced-colors checks still to do)
+- Interaction-state and dark-mode audit (§8.7b) (dark mode built, Revision 3.14; hover and keyboard focus built, Revision 3.15; contrast per state, Revision 3.20; reduced motion, Revision 3.21; the forced-colors check still to do)
 - Tier 1 matched-style provenance
 - Interactive keyboard check (Tab walk, traps, obscured focus built, Revision 3.16; per-stop focus ring and listener inspection still to do)
 - Guarded activation testing on dev origins only
@@ -816,6 +816,14 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.21 (from Revision 3.20)
+1. **Reduced-motion check (v0.3, §8.7b).** The **Views** tab has a fourth section, "Reduced motion". One press lists what is animating on the page, asks the browser to behave as if the person had chosen "reduce motion" (`Emulation.setEmulatedMedia`, `prefers-reduced-motion: reduce`), lists it again, and puts the setting back (also when a read fails). It reads `document.getAnimations()` through a fixed script that only looks: nothing is paused, played or changed. Each animation is kept with where its element is (masked like other paths), its kind (CSS animation, CSS transition or script), its name and how long it runs; only running animations on elements that can be seen are read, 60 at most per pass.
+   - **What is reported** (`analyzers/motion.ts`, pure): an animation that never ends, or runs for more than five seconds (WCAG 2.2.2 Pause, Stop, Hide), that is running both before and with reduced motion asked for. It is a **heuristic** warning, because a small loading spinner is a legitimate exception; the text says so. Up to ten are listed, and the summary says how many long animations there were, how many stopped and how many carried on. An animation that only began once reduced motion was on is not blamed.
+   - Not part of the score or the saved report: it comes from a run the person starts, like the other Views sections. Runs one at a time with the other Views checks.
+   - New messages `cdp/probe-motion` and `cdp/motion` with guards (the lists are bounded); `PATH_FN` in `cdp-keyboard.ts` is now shared with the motion script.
+   - Tests: the rules (what counts as long, stopped versus persistent, kinds told apart, the cap), the debugger reads (the setting is set then cleared, cleared after a failure, paths masked, the script is read-only), message guards, and an e2e on a page with an animation that ignores the setting, one that respects it and a short one (only the first is named, the page is left unattached and still moving, the setting is back).
+   - Still not built from §8.7b: the `:disabled`-styled variant and the `forced-colors` smoke check.
 
 ### Revision 3.20 (from Revision 3.19)
 1. **Text contrast in each interaction state (v0.3, §8.7b).** The "Hover and keyboard focus" check now also says when a state makes an element's text too faint: it reads the text color, the element's own background color and the text size under rest, hover, keyboard focus and press, and reports (**likely**, warning; WCAG 1.4.3) an element whose text drops below 4.5:1 (3:1 for large text) in a state. One finding per element, naming the states and the worst ratio.

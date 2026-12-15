@@ -148,3 +148,18 @@ describe('keyboard walk messages', () => {
     expect(isWorkerToPanel({ kind: 'cdp/keyboard', tabId: 1, result: { ...walk, stops: [{ ...stop, path: 'x'.repeat(601) }] } })).toBe(false);
   });
 });
+
+describe('reduced motion messages', () => {
+  const item = { path: 'div:nth-child(1)', kind: 'css-animation', name: 'spin', infinite: true, durationMs: 0 };
+  it('accepts a request that carries only the tab', () => {
+    expect(isPanelToWorker({ kind: 'cdp/probe-motion', tabId: 1 })).toBe(true);
+    expect(isPanelToWorker({ kind: 'cdp/probe-motion' })).toBe(false);
+  });
+  it('reads the lists the worker sends back, and bounds them', () => {
+    expect(isWorkerToPanel({ kind: 'cdp/motion', tabId: 1, result: { before: [item], after: [] } })).toBe(true);
+    expect(isWorkerToPanel({ kind: 'cdp/motion', tabId: 1, result: { before: [{ ...item, kind: 'other' }], after: [] } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/motion', tabId: 1, result: { before: [{ ...item, infinite: 'yes' }], after: [] } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/motion', tabId: 1, result: { before: Array.from({ length: 61 }, () => item), after: [] } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/motion', tabId: 1, result: { before: [] } })).toBe(false);
+  });
+});

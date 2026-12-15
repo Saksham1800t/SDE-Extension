@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>reduced motion</title>
+<style>
+  body { margin: 0; padding: 24px; font: 16px/1.5 sans-serif; }
+  .box { width: 60px; height: 60px; margin: 12px; background: #2563eb; display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { 50% { opacity: 0.4; } }
+  @keyframes blink { 50% { opacity: 0.8; } }
+  /* Keeps going whatever the person chose. */
+  #ignores { animation: spin 2s linear infinite; }
+  /* Only moves for people who have not asked for less. */
+  @media (prefers-reduced-motion: no-preference) { #respects { animation: pulse 1.5s ease-in-out infinite; } }
+  /* Short and finite: not long enough to count. */
+  #brief { animation: blink 0.4s 2; }
+</style></head>
+<body><main><h1>Reduced motion</h1>
+  <div class="box" id="ignores"></div><div class="box" id="respects"></div><div class="box" id="brief"></div>
+</main></body>
+</html>

@@ -13,6 +13,7 @@ import { reviewStore } from './stores/review-store';
 import { scanStore } from './stores/scan-store';
 import { baselineStore } from './stores/baseline-store';
 import { keyboardStore } from './stores/keyboard-store';
+import { motionStore } from './stores/motion-store';
 import { statesStore } from './stores/states-store';
 import type { StateTarget } from '../../types/states';
 import { schemeSteps, schemeStore, viewportSteps, viewportStore, type EmulationStore, type EmulationStep } from './stores/emulation-store';
@@ -92,7 +93,10 @@ export function App() {
   const runKeyboard = useCallback(() => {
     void keyboardStore.run({ tabId: tabIdRef.current, send, requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }), input: null });
   }, [send]);
-  const runViews = useMemo(() => ({ sizes: () => runEmulation(viewportStore, viewportSteps), schemes: () => runEmulation(schemeStore, schemeSteps), states: runStates, keyboard: runKeyboard }), [runEmulation, runStates, runKeyboard]);
+  const runMotion = useCallback(() => {
+    void motionStore.run({ tabId: tabIdRef.current, send, requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }), input: null });
+  }, [send]);
+  const runViews = useMemo(() => ({ sizes: () => runEmulation(viewportStore, viewportSteps), schemes: () => runEmulation(schemeStore, schemeSteps), states: runStates, keyboard: runKeyboard, motion: runMotion }), [runEmulation, runStates, runKeyboard, runMotion]);
 
   useEffect(() => {
     startScanRef.current = startScan;
@@ -132,12 +136,16 @@ export function App() {
           schemeStore.onCdpState(raw);
           statesStore.onMessage(raw);
           keyboardStore.onMessage(raw);
+          motionStore.onMessage(raw);
           break;
         case 'cdp/states':
           statesStore.onMessage(raw);
           break;
         case 'cdp/keyboard':
           keyboardStore.onMessage(raw);
+          break;
+        case 'cdp/motion':
+          motionStore.onMessage(raw);
           break;
         case 'scan/chunk':
           scanStore.onChunk(raw);
@@ -171,6 +179,7 @@ export function App() {
       schemeStore.reset();
       statesStore.reset();
       keyboardStore.reset();
+      motionStore.reset();
       viewportStore.reset(); // stops a run of either kind that was in progress; it puts the old page back by itself
       overlayStore.bind((m) => port.postMessage(m), next.tabId);
       tabIdRef.current = next.tabId;

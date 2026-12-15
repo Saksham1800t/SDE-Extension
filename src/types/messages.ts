@@ -1,6 +1,7 @@
 // PLAN §5.1: typed discriminated union, validated at runtime. Unknown messages are dropped.
 import type { AxeMeta, AxeRuleSlice } from './a11y';
 import type { ElementSnapshot, FrameMeta } from './snapshot';
+import { MAX_MOTION_ITEMS, type MotionProbeResult } from './motion';
 import { MAX_TABBABLE, MAX_WALK_STOPS, type KeyboardWalk } from './keyboard';
 import { MAX_PROBE_TARGETS, PROBE_STATES, type StateProbeResult, type StateTarget } from './states';
 import { COLOR_SCHEMES, MAX_VIEWPORT, MIN_VIEWPORT, type CdpFailure, type CdpState, type ColorScheme, type ViewportPreset } from './viewport';
@@ -45,6 +46,8 @@ export type PanelToWorker =
   | { kind: 'cdp/probe-states'; tabId: number; targets: StateTarget[] }
   /** Press Tab through the page and record where focus goes (PLAN §8.6). Answered with `cdp/keyboard`. */
   | { kind: 'cdp/walk-keyboard'; tabId: number }
+  /** List what keeps moving, with and without "reduce motion" asked for (PLAN §8.7b). Answered with `cdp/motion`. */
+  | { kind: 'cdp/probe-motion'; tabId: number }
   | { kind: 'cdp/release'; tabId: number };
 
 export type WorkerToPanel =
@@ -56,7 +59,8 @@ export type WorkerToPanel =
   | { kind: 'error'; message: string; requestId?: string }
   | { kind: 'cdp/state'; tabId: number; state: CdpState; presetId?: string; failure?: CdpFailure; message?: string }
   | { kind: 'cdp/states'; tabId: number; result: StateProbeResult }
-  | { kind: 'cdp/keyboard'; tabId: number; result: KeyboardWalk };
+  | { kind: 'cdp/keyboard'; tabId: number; result: KeyboardWalk }
+  | { kind: 'cdp/motion'; tabId: number; result: MotionProbeResult };
 
 export type WorkerToContent =
   | ({ kind: 'scan/request'; requestId: string } & PhaseInfo)
@@ -176,6 +180,17 @@ function isStateProbeResult(v: unknown): v is StateProbeResult {
   return isRecord(v) && isNum(v.unresolved) && Array.isArray(v.probes) && v.probes.length <= MAX_PROBE_TARGETS && v.probes.every(isStateProbe);
 }
 
+const MOTION_KINDS = new Set(['css-animation', 'css-transition', 'script']);
+
+function isMotionItem(v: unknown): boolean {
+  return isRecord(v) && isStr(v.path) && v.path.length <= 600 && isStr(v.kind) && MOTION_KINDS.has(v.kind) && isStr(v.name) && v.name.length <= 60 && isBool(v.infinite) && isNum(v.durationMs);
+}
+
+function isMotionResult(v: unknown): v is MotionProbeResult {
+  const list = (l: unknown) => Array.isArray(l) && l.length <= MAX_MOTION_ITEMS && l.every(isMotionItem);
+  return isRecord(v) && list(v.before) && list(v.after);
+}
+
 const WALK_ENDS = new Set(['cycle', 'left-page', 'stuck', 'limit']);
 
 function isKeyStop(v: unknown): boolean {
@@ -222,6 +237,7 @@ export function isPanelToWorker(v: unknown): v is PanelToWorker {
     case 'cdp/probe-states':
       return isNum(v.tabId) && Array.isArray(v.targets) && v.targets.length <= MAX_PROBE_TARGETS && v.targets.every(isStateTarget);
     case 'cdp/walk-keyboard':
+    case 'cdp/probe-motion':
     case 'cdp/release':
       return isNum(v.tabId);
     default:
@@ -255,6 +271,8 @@ export function isWorkerToPanel(v: unknown): v is WorkerToPanel {
       return isNum(v.tabId) && isStateProbeResult(v.result);
     case 'cdp/keyboard':
       return isNum(v.tabId) && isKeyboardWalk(v.result);
+    case 'cdp/motion':
+      return isNum(v.tabId) && isMotionResult(v.result);
     default:
       return false;
   }
@@ -291,5 +309,5 @@ export function isContentToWorker(v: unknown): v is ContentToWorker {
 }
 
 export const MESSAGE_KINDS: readonly Kind[] = [
-  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state', 'cdp/probe-states', 'cdp/states', 'cdp/walk-keyboard', 'cdp/keyboard',
+  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state', 'cdp/probe-states', 'cdp/states', 'cdp/walk-keyboard', 'cdp/keyboard', 'cdp/probe-motion', 'cdp/motion',
 ];

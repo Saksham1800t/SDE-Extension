@@ -6,7 +6,7 @@ import { MAX_TABBABLE, MAX_WALK_STOPS, type KeyboardWalk, type KeyStop, type Wal
 import type { Send } from './cdp-states';
 
 /** Builds the position of an element in the page, through shadow roots too. Same text in both scripts, so the paths can be compared. */
-const PATH_FN = `const pathOf = (el) => {
+export const PATH_FN = `const pathOf = (el) => {
     const parts = [];
     let n = el;
     while (n && n.nodeType === 1) {
