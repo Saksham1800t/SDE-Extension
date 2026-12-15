@@ -2,6 +2,7 @@
 import type { AxeMeta, AxeRuleSlice } from './a11y';
 import type { ElementSnapshot, FrameMeta } from './snapshot';
 import { MAX_MOTION_ITEMS, type MotionProbeResult } from './motion';
+import { CONTROL_EDGES, MAX_FORCED_CONTROLS, type ForcedColorsResult } from './forced-colors';
 import { MAX_TABBABLE, MAX_WALK_STOPS, type KeyboardWalk } from './keyboard';
 import { MAX_PROBE_TARGETS, PROBE_STATES, type StateProbeResult, type StateTarget } from './states';
 import { COLOR_SCHEMES, MAX_VIEWPORT, MIN_VIEWPORT, type CdpFailure, type CdpState, type ColorScheme, type ViewportPreset } from './viewport';
@@ -48,6 +49,8 @@ export type PanelToWorker =
   | { kind: 'cdp/walk-keyboard'; tabId: number }
   /** List what keeps moving, with and without "reduce motion" asked for (PLAN §8.7b). Answered with `cdp/motion`. */
   | { kind: 'cdp/probe-motion'; tabId: number }
+  /** Look at what marks the edge of each button and field, with and without forced colors (PLAN §8.7b). Answered with `cdp/forced-colors`. */
+  | { kind: 'cdp/probe-forced-colors'; tabId: number }
   | { kind: 'cdp/release'; tabId: number };
 
 export type WorkerToPanel =
@@ -60,7 +63,8 @@ export type WorkerToPanel =
   | { kind: 'cdp/state'; tabId: number; state: CdpState; presetId?: string; failure?: CdpFailure; message?: string }
   | { kind: 'cdp/states'; tabId: number; result: StateProbeResult }
   | { kind: 'cdp/keyboard'; tabId: number; result: KeyboardWalk }
-  | { kind: 'cdp/motion'; tabId: number; result: MotionProbeResult };
+  | { kind: 'cdp/motion'; tabId: number; result: MotionProbeResult }
+  | { kind: 'cdp/forced-colors'; tabId: number; result: ForcedColorsResult };
 
 export type WorkerToContent =
   | ({ kind: 'scan/request'; requestId: string } & PhaseInfo)
@@ -191,6 +195,15 @@ function isMotionResult(v: unknown): v is MotionProbeResult {
   return isRecord(v) && list(v.before) && list(v.after);
 }
 
+function isForcedControl(v: unknown): boolean {
+  return isRecord(v) && isStr(v.path) && v.path.length <= 600 && isStr(v.tag) && v.tag.length <= 60 && isStr(v.edge) && (CONTROL_EDGES as readonly string[]).includes(v.edge);
+}
+
+function isForcedColorsResult(v: unknown): v is ForcedColorsResult {
+  const list = (l: unknown) => Array.isArray(l) && l.length <= MAX_FORCED_CONTROLS && l.every(isForcedControl);
+  return isRecord(v) && list(v.normal) && list(v.forced);
+}
+
 const WALK_ENDS = new Set(['cycle', 'left-page', 'stuck', 'limit']);
 
 function isKeyStop(v: unknown): boolean {
@@ -238,6 +251,7 @@ export function isPanelToWorker(v: unknown): v is PanelToWorker {
       return isNum(v.tabId) && Array.isArray(v.targets) && v.targets.length <= MAX_PROBE_TARGETS && v.targets.every(isStateTarget);
     case 'cdp/walk-keyboard':
     case 'cdp/probe-motion':
+    case 'cdp/probe-forced-colors':
     case 'cdp/release':
       return isNum(v.tabId);
     default:
@@ -273,6 +287,8 @@ export function isWorkerToPanel(v: unknown): v is WorkerToPanel {
       return isNum(v.tabId) && isKeyboardWalk(v.result);
     case 'cdp/motion':
       return isNum(v.tabId) && isMotionResult(v.result);
+    case 'cdp/forced-colors':
+      return isNum(v.tabId) && isForcedColorsResult(v.result);
     default:
       return false;
   }
@@ -309,5 +325,5 @@ export function isContentToWorker(v: unknown): v is ContentToWorker {
 }
 
 export const MESSAGE_KINDS: readonly Kind[] = [
-  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state', 'cdp/probe-states', 'cdp/states', 'cdp/walk-keyboard', 'cdp/keyboard', 'cdp/probe-motion', 'cdp/motion',
+  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state', 'cdp/probe-states', 'cdp/states', 'cdp/walk-keyboard', 'cdp/keyboard', 'cdp/probe-motion', 'cdp/motion', 'cdp/probe-forced-colors', 'cdp/forced-colors',
 ];

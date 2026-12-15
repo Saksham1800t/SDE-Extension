@@ -163,3 +163,18 @@ describe('reduced motion messages', () => {
     expect(isWorkerToPanel({ kind: 'cdp/motion', tabId: 1, result: { before: [] } })).toBe(false);
   });
 });
+
+describe('forced colors messages', () => {
+  const control = { path: 'button:nth-child(1)', tag: 'button', edge: 'fill' };
+  it('accepts a request that carries only the tab', () => {
+    expect(isPanelToWorker({ kind: 'cdp/probe-forced-colors', tabId: 1 })).toBe(true);
+    expect(isPanelToWorker({ kind: 'cdp/probe-forced-colors' })).toBe(false);
+  });
+  it('reads the lists the worker sends back, and bounds them', () => {
+    expect(isWorkerToPanel({ kind: 'cdp/forced-colors', tabId: 1, result: { normal: [control], forced: [] } })).toBe(true);
+    expect(isWorkerToPanel({ kind: 'cdp/forced-colors', tabId: 1, result: { normal: [{ ...control, edge: 'glow' }], forced: [] } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/forced-colors', tabId: 1, result: { normal: [{ ...control, tag: 5 }], forced: [] } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/forced-colors', tabId: 1, result: { normal: Array.from({ length: 81 }, () => control), forced: [] } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/forced-colors', tabId: 1, result: { normal: [] } })).toBe(false);
+  });
+});

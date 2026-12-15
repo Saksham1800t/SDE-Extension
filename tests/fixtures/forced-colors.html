@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>forced colors</title>
+<style>
+  body { margin: 0; padding: 24px; font: 16px/1.5 sans-serif; }
+  main > * { margin: 8px; }
+  /* The edge is only a background: gone in forced colors. */
+  #flat { border: 0; background: #2563eb; color: #fff; padding: 8px 16px; }
+  /* The edge is only a shadow: gone in forced colors. */
+  #shadowed { border: none; box-shadow: 0 0 0 1px #888; padding: 6px; }
+  /* A real border: stays. */
+  #bordered { border: 1px solid #2563eb; background: #fff; padding: 8px 16px; }
+  /* The usual trick: a border that cannot be seen normally, and shows in forced colors. */
+  #ghost { border: 1px solid transparent; background: #e5e7eb; padding: 8px 16px; }
+  /* Plain text on purpose: nothing to lose. */
+  #plain { border: 0; background: none; padding: 8px 16px; text-decoration: underline; }
+  /* Not usable, so not looked at. */
+  #off { border: 0; background: #2563eb; color: #fff; padding: 8px 16px; }
+</style></head>
+<body><main><h1>Forced colors</h1>
+  <button id="flat" type="button">Save</button>
+  <input id="shadowed" type="text" aria-label="Your name" />
+  <button id="bordered" type="button">Cancel</button>
+  <button id="ghost" type="button">Later</button>
+  <button id="plain" type="button">Skip</button>
+  <button id="off" type="button" disabled>Wait</button>
+</main></body>
+</html>

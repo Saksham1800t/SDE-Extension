@@ -14,6 +14,7 @@ import { scanStore } from './stores/scan-store';
 import { baselineStore } from './stores/baseline-store';
 import { keyboardStore } from './stores/keyboard-store';
 import { motionStore } from './stores/motion-store';
+import { forcedColorsStore } from './stores/forced-colors-store';
 import { statesStore } from './stores/states-store';
 import type { StateTarget } from '../../types/states';
 import { schemeSteps, schemeStore, viewportSteps, viewportStore, type EmulationStore, type EmulationStep } from './stores/emulation-store';
@@ -96,7 +97,13 @@ export function App() {
   const runMotion = useCallback(() => {
     void motionStore.run({ tabId: tabIdRef.current, send, requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }), input: null });
   }, [send]);
-  const runViews = useMemo(() => ({ sizes: () => runEmulation(viewportStore, viewportSteps), schemes: () => runEmulation(schemeStore, schemeSteps), states: runStates, keyboard: runKeyboard, motion: runMotion }), [runEmulation, runStates, runKeyboard, runMotion]);
+  const runForcedColors = useCallback(() => {
+    void forcedColorsStore.run({ tabId: tabIdRef.current, send, requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }), input: null });
+  }, [send]);
+  const runViews = useMemo(
+    () => ({ sizes: () => runEmulation(viewportStore, viewportSteps), schemes: () => runEmulation(schemeStore, schemeSteps), states: runStates, keyboard: runKeyboard, motion: runMotion, forcedColors: runForcedColors }),
+    [runEmulation, runStates, runKeyboard, runMotion, runForcedColors],
+  );
 
   useEffect(() => {
     startScanRef.current = startScan;
@@ -137,6 +144,7 @@ export function App() {
           statesStore.onMessage(raw);
           keyboardStore.onMessage(raw);
           motionStore.onMessage(raw);
+          forcedColorsStore.onMessage(raw);
           break;
         case 'cdp/states':
           statesStore.onMessage(raw);
@@ -146,6 +154,9 @@ export function App() {
           break;
         case 'cdp/motion':
           motionStore.onMessage(raw);
+          break;
+        case 'cdp/forced-colors':
+          forcedColorsStore.onMessage(raw);
           break;
         case 'scan/chunk':
           scanStore.onChunk(raw);
@@ -180,6 +191,7 @@ export function App() {
       statesStore.reset();
       keyboardStore.reset();
       motionStore.reset();
+      forcedColorsStore.reset();
       viewportStore.reset(); // stops a run of either kind that was in progress; it puts the old page back by itself
       overlayStore.bind((m) => port.postMessage(m), next.tabId);
       tabIdRef.current = next.tabId;
