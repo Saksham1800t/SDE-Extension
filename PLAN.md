@@ -777,7 +777,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - Interactive keyboard check (Tab walk, traps, obscured focus built, Revision 3.16; listener inspection, Revision 3.23; per-stop focus ring, Revision 3.25; activation testing still to do)
 - Guarded activation testing on dev origins only
 
-**Exit:** Chrome and Edge matrix passes; conflict and detach tests pass; no CDP session outlives its feature.
+**Exit:** Chrome and Edge matrix passes (the whole e2e suite runs in Edge too, Revision 3.26); conflict and detach tests pass; no CDP session outlives its feature.
 
 ### v0.4 — AI providers, source hints & verification
 - Ollama and LM Studio with CORS diagnostics, Chrome built-in AI, BYOK (OpenAI, Anthropic, Gemini, OpenRouter)
@@ -816,6 +816,12 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.26 (from Revision 3.25)
+1. **Chrome and Edge matrix (v0.3 exit).** The whole end-to-end suite now also runs in Microsoft Edge: a second Playwright project, `e2e-edge`, runs the same `tests/e2e` files with `channel: 'msedge'`, and `npm run test:e2e:edge` builds and runs it. The browser fixture reads the project's channel and passes it on; the `e2e` project is unchanged. A small guard test (`tests/e2e/browser.spec.ts`) checks that each project is the browser it is named for (the user agent has `Edg/` in Edge and not in the other), so a setup mistake cannot make the matrix run one browser twice.
+   - **Result.** All 76 tests pass in Edge 159 with no retries needed and no change to the extension, including the debugger-based checks (screen sizes, color schemes, states, keyboard walk, key handlers, reduced motion, forced colors) and the side panel.
+   - **The Chrome half is the Chromium build, not branded Chrome.** Chrome has ignored `--load-extension` since version 137, so automation cannot load an unpacked extension into the branded browser (tried here: the extension's service worker never starts). The `e2e` project runs the Chromium build Chrome is made from, which is how every earlier revision was tested. Branded Chrome is checked by hand before each release, as §7.4 says.
+   - **Not covered:** Edge's side panel behaviour on other versions (§ Revision about the side panel notes the difference), headed windows, other operating systems, and Chrome beta.
 
 ### Revision 3.25 (from Revision 3.24)
 1. **Focus ring at every stop of the keyboard walk (v0.3, §8.6 CDP pass, step 2).** The walk already pressed Tab and read where focus went; it now also says, for each stop it could see, whether the element looks any different with focus on it. While the stop has focus, the same script that reads its position also reads a "look": twenty computed properties (outline, shadow, border colors and widths, background, color, text decoration, opacity, transform, filter) of the element, its `::before` and `::after`, its parent, its first three children and the element after it, joined into one string that is only ever compared. The element is kept as an object in the page (`Runtime.evaluate` into an object group, released in the `finally`). When the walk is over, focus is taken off (one frame is waited) and each kept element is read again by a function that also returns its position; a stop is compared only when the position matches. Same look: `none`. Different: `shown`.

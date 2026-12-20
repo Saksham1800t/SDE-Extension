@@ -56,7 +56,7 @@ export const test = base.extend<Fx>({
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
   },
-  context: async ({ extraHosts, extraPermissions }, use) => {
+  context: async ({ extraHosts, extraPermissions, channel }, use) => {
     const base = mkdtempSync(join(process.env.UILINT_TMP ?? tmpdir(), 'uilint-e2e-'));
     const ext = join(base, 'ext');
     cpSync(resolve('dist'), ext, { recursive: true });
@@ -67,6 +67,7 @@ export const test = base.extend<Fx>({
     writeFileSync(manifestPath, JSON.stringify(manifest));
     const context = await chromium.launchPersistentContext(join(base, 'profile'), {
       headless: false,
+      channel, // set by the e2e-edge project; the Chromium build otherwise
       args: ['--headless=new', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
     });
     await use(context);
