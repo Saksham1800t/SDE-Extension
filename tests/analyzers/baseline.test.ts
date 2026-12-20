@@ -210,6 +210,49 @@ describe('editing a baseline', () => {
     expect(patternProblem('https://shop.test/*', page)).toBeNull();
     expect(patternProblem('https://' + 'a'.repeat(300) + '/*', page)).toMatch(/under 300/);
   });
+  describe('screen size', () => {
+    const mobile = { url: 'https://shop.test/products/42', viewport: { label: 'mobile' as const, width: 390, height: 800, emulated: false } };
+    const desktop = { url: 'https://shop.test/products/42', viewport: { label: 'desktop' as const, width: 1280, height: 800, emulated: false } };
+    it('widens a baseline to every screen size, so it shows up at the others too', () => {
+      const r = editBaseline([make()], 'id1', { viewportLabel: 'any' }, page, 'desktop');
+      expect(r.error).toBeNull();
+      const all = r.baselines!;
+      expect(all[0]!.viewportLabel).toBe('any');
+      expect(baselinesFor([make()], mobile)).toEqual([]);
+      expect(baselinesFor(all, mobile)).toHaveLength(1);
+      expect(baselinesFor(all, desktop)).toHaveLength(1);
+    });
+    it('can be narrowed to the size being viewed, and to nothing else', () => {
+      const any = editBaseline([make()], 'id1', { viewportLabel: 'any' }, page, 'desktop').baselines!;
+      const narrowed = editBaseline(any, 'id1', { viewportLabel: 'mobile' }, page, 'mobile');
+      expect(narrowed.baselines![0]!.viewportLabel).toBe('mobile');
+      const hidden = editBaseline(any, 'id1', { viewportLabel: 'mobile' }, page, 'desktop');
+      expect(hidden.baselines).toBeNull();
+      expect(hidden.error).toMatch(/screen size you are looking at/);
+    });
+    it('refuses a size change when the size being viewed is not known, or is not a size', () => {
+      expect(editBaseline([make()], 'id1', { viewportLabel: 'tablet' }, page).error).toMatch(/screen size/);
+      expect(editBaseline([make()], 'id1', { viewportLabel: 'huge' as never }, page, 'desktop').error).toMatch(/not a screen size/);
+    });
+    it('leaves the size alone when only the name changes, and keeps the saved summary', () => {
+      const b = baselineOf(report({ score: 80, issues: [issue('a::g::1')] }), 'x', 'id1', 1);
+      const edited = editBaseline([b], 'id1', { name: 'y', viewportLabel: 'any' }, 'https://shop.test/products', 'desktop').baselines![0]!;
+      expect(edited).toMatchObject({ name: 'y', viewportLabel: 'any', score: 80, issues: b.issues, createdAt: 1 });
+    });
+    it('is read back from storage, and an unknown size is still dropped', () => {
+      const any = editBaseline([make()], 'id1', { viewportLabel: 'any' }, page, 'desktop').baselines![0]!;
+      expect(sanitizeBaselines([any])[0]!.viewportLabel).toBe('any');
+      expect(sanitizeBaselines([{ ...any, viewportLabel: 'huge' }])).toEqual([]);
+    });
+    it('is done through the store', () => {
+      const store = createBaselineStore(null, () => 1, () => 'id1');
+      store.save(report({ url: 'https://shop.test/products/42' }), 'first');
+      expect(store.update('id1', { viewportLabel: 'any' }, page, 'desktop')).toBeNull();
+      expect(store.getState()[0]!.viewportLabel).toBe('any');
+      expect(store.update('id1', { viewportLabel: 'mobile' }, page, 'desktop')).toMatch(/screen size/);
+      expect(store.getState()[0]!.viewportLabel).toBe('any');
+    });
+  });
   it('says so when the baseline is gone', () => {
     expect(editBaseline([], 'nope', { name: 'x' }, page).error).toMatch(/no longer saved/);
   });

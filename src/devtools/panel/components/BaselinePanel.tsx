@@ -99,12 +99,13 @@ function Group({ title, tone, items, testId }: { title: string; tone: 'ok' | 'er
   );
 }
 
-function EditForm({ baseline, pageUrl, onDone }: { baseline: Baseline; pageUrl: string; onDone: () => void }) {
+function EditForm({ baseline, pageUrl, viewport, onDone }: { baseline: Baseline; pageUrl: string; viewport: Baseline['viewportLabel']; onDone: () => void }) {
   const [name, setName] = useState(baseline.name);
   const [pattern, setPattern] = useState(baseline.urlPattern);
+  const [size, setSize] = useState<'here' | 'any'>(baseline.viewportLabel === 'any' ? 'any' : 'here');
   const [error, setError] = useState<string | null>(null);
   const save = () => {
-    const problem = baselineStore.update(baseline.id, { name, urlPattern: pattern }, pageUrl);
+    const problem = baselineStore.update(baseline.id, { name, urlPattern: pattern, viewportLabel: size === 'any' ? 'any' : viewport }, pageUrl, viewport);
     if (problem) setError(problem);
     else onDone();
   };
@@ -119,6 +120,14 @@ function EditForm({ baseline, pageUrl, onDone }: { baseline: Baseline; pageUrl: 
         <span className="font-medium">Applies to</span>
         <input type="text" value={pattern} maxLength={300} onChange={(e) => setPattern(e.target.value)} className={input} data-testid="baseline-edit-pattern" />
         <span className="block text-xs text-fg-2">Use * for any part that changes, for example https://shop.test/products/*. It must match this page.</span>
+      </label>
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">Screen size</span>
+        <select value={size} onChange={(e) => setSize(e.target.value === 'any' ? 'any' : 'here')} className={input} data-testid="baseline-edit-size">
+          <option value="here">Only this screen size ({viewport})</option>
+          <option value="any">Any screen size</option>
+        </select>
+        <span className="block text-xs text-fg-2">At another size a page lays out differently, so layout and component findings can differ without anything having got worse.</span>
       </label>
       {error && (
         <p role="alert" className="text-sm text-err" data-testid="baseline-edit-error">
@@ -196,7 +205,7 @@ export function BaselinePanel({ report, complete }: Props) {
               >
                 {matching.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.name} · {when(b.createdAt)} · score {b.score}
+                    {b.name} · {when(b.createdAt)} · score {b.score}{b.viewportLabel === 'any' ? ' · any size' : ''}
                   </option>
                 ))}
               </select>
@@ -207,7 +216,7 @@ export function BaselinePanel({ report, complete }: Props) {
                 Delete
               </button>
             </div>
-            {editing && <EditForm key={selected.id} baseline={selected} pageUrl={report.url} onDone={() => setEditing(false)} />}
+            {editing && <EditForm key={selected.id} baseline={selected} pageUrl={report.url} viewport={report.viewport.label} onDone={() => setEditing(false)} />}
             {complete ? <Comparison diff={diffReport(selected, report)} baseline={selected} /> : <p className="text-sm text-fg-2">The comparison appears once the scan has finished.</p>}
             <ExportControls
               title="Export this comparison"

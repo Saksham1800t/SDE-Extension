@@ -23,7 +23,8 @@ export interface Baseline {
   name: string;
   /** The page (query and fragment removed). `*` matches any run of characters. */
   urlPattern: string;
-  viewportLabel: 'mobile' | 'tablet' | 'desktop' | 'custom';
+  /** The screen size it applies to: the one it was saved at, or `any` once it has been widened to every size. */
+  viewportLabel: 'mobile' | 'tablet' | 'desktop' | 'custom' | 'any';
   /** Of the report this was made from; a different version means scoring was recalibrated since. */
   schemaVersion: number;
   createdAt: number;

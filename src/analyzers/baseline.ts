@@ -14,7 +14,7 @@ export const CLUSTER_DRIFT_POINTS = 5;
 
 const SEVERITIES: readonly Severity[] = ['critical', 'warning', 'info'];
 const CONFIDENCES: readonly Confidence[] = ['definite', 'likely', 'heuristic'];
-const LABELS = ['mobile', 'tablet', 'desktop', 'custom'] as const;
+const LABELS = ['mobile', 'tablet', 'desktop', 'custom', 'any'] as const;
 const COMPONENT_TYPES = ['button', 'input', 'select', 'card', 'badge'] as const;
 const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, critical: 2 };
 
@@ -53,7 +53,7 @@ export function baselineOf(report: AuditReport, name: string, id: string, now: n
 
 /** The saved baselines that apply to this page and viewport, newest first. */
 export function baselinesFor(all: readonly Baseline[], report: Pick<AuditReport, 'url' | 'viewport'>): Baseline[] {
-  return all.filter((b) => b.viewportLabel === report.viewport.label && matchesPattern(b.urlPattern, report.url)).sort((a, b) => b.createdAt - a.createdAt);
+  return all.filter((b) => (b.viewportLabel === 'any' || b.viewportLabel === report.viewport.label) && matchesPattern(b.urlPattern, report.url)).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 /** Adds a baseline (newest first); the oldest fall off once there are more than MAX_BASELINES. */
@@ -64,6 +64,8 @@ export function withBaseline(all: readonly Baseline[], next: Baseline): Baseline
 export interface BaselineEdit {
   name?: string;
   urlPattern?: string;
+  /** `any`, or the screen size of the page being viewed. */
+  viewportLabel?: Baseline['viewportLabel'];
 }
 
 /** Why a pattern cannot be used for the page it is being set from, or null when it can. */
@@ -76,10 +78,11 @@ export function patternProblem(pattern: string, pageUrl: string): string | null 
 }
 
 /**
- * Renames a baseline and/or changes which pages it applies to. The pattern is checked against the page being viewed so the
- * baseline cannot be edited out of sight. Nothing else about it changes: the saved summary stays as it was.
+ * Renames a baseline and/or changes which pages and screen sizes it applies to. The pattern and the size are checked against the page
+ * being viewed so the baseline cannot be edited out of sight. Nothing else about it changes: the saved summary stays as it was.
+ * `viewport` is the screen size of the page being viewed; without it the screen size cannot be changed.
  */
-export function editBaseline(all: readonly Baseline[], id: string, edit: BaselineEdit, pageUrl: string): { baselines: Baseline[]; error: null } | { baselines: null; error: string } {
+export function editBaseline(all: readonly Baseline[], id: string, edit: BaselineEdit, pageUrl: string, viewport?: Baseline['viewportLabel']): { baselines: Baseline[]; error: null } | { baselines: null; error: string } {
   const current = all.find((b) => b.id === id);
   if (!current) return { baselines: null, error: 'That baseline is no longer saved.' };
   const name = edit.name === undefined ? current.name : edit.name.trim().slice(0, MAX_NAME);
@@ -89,7 +92,12 @@ export function editBaseline(all: readonly Baseline[], id: string, edit: Baselin
     const problem = patternProblem(urlPattern, pageUrl);
     if (problem) return { baselines: null, error: problem };
   }
-  return { baselines: all.map((b) => (b.id === id ? { ...b, name, urlPattern } : b)), error: null };
+  const viewportLabel = edit.viewportLabel === undefined ? current.viewportLabel : edit.viewportLabel;
+  if (viewportLabel !== current.viewportLabel) {
+    if (!LABELS.includes(viewportLabel)) return { baselines: null, error: 'That is not a screen size.' };
+    if (viewportLabel !== 'any' && viewportLabel !== viewport) return { baselines: null, error: 'It must still apply to the screen size you are looking at, or this baseline would disappear from here.' };
+  }
+  return { baselines: all.map((b) => (b.id === id ? { ...b, name, urlPattern, viewportLabel } : b)), error: null };
 }
 
 export const withoutBaseline = (all: readonly Baseline[], id: string): Baseline[] => all.filter((b) => b.id !== id);

@@ -137,3 +137,38 @@ test('a baseline can be renamed and widened to other pages, and a pattern that w
   await expect(panel.getByTestId('baseline-select')).toContainText('site-wide');
   await panel.getByTestId('baseline-delete').click();
 });
+
+test('a baseline can be widened to every screen size, and is then found at another size', async ({ context, extensionId, serviceWorker, siteOrigin }) => {
+  test.setTimeout(120_000);
+  const first = await openSite(context, serviceWorker, `${siteOrigin}/layout-ok.html`, { width: 1280, height: 800 });
+  const panel = await openPanel(context, extensionId, first.tabId, siteOrigin);
+  await scanViaUi(panel);
+  await openTab(panel, /^baseline/i);
+  await panel.getByTestId('baseline-name').fill('wide screen');
+  await panel.getByTestId('baseline-save').click();
+  await expect(panel.getByTestId('baseline-select')).toContainText('wide screen');
+  await expect(panel.getByTestId('baseline-select')).not.toContainText('any size');
+
+  // At another screen size the baseline does not apply...
+  await first.site.setViewportSize({ width: 390, height: 800 });
+  await rescanAndWait(panel);
+  await openTab(panel, /^baseline/i);
+  await expect(panel.getByTestId('baseline-none')).toBeVisible();
+
+  // ...until it is widened, from the size it was saved at.
+  await first.site.setViewportSize({ width: 1280, height: 800 });
+  await rescanAndWait(panel);
+  await openTab(panel, /^baseline/i);
+  await panel.getByTestId('baseline-edit').click();
+  await expect(panel.getByTestId('baseline-edit-size')).toHaveValue('here');
+  await panel.getByTestId('baseline-edit-size').selectOption('any');
+  await panel.getByTestId('baseline-edit-save').click();
+  await expect(panel.getByTestId('baseline-select')).toContainText('any size');
+
+  await first.site.setViewportSize({ width: 390, height: 800 });
+  await rescanAndWait(panel);
+  await openTab(panel, /^baseline/i);
+  await expect(panel.getByTestId('baseline-select')).toContainText('wide screen');
+  await expect(panel.getByTestId('baseline-diff')).toBeVisible();
+  await panel.getByTestId('baseline-delete').click();
+});

@@ -36,9 +36,9 @@ export function createBaselineStore(storage: SettingsStorage | null, now: () => 
       apply(withBaseline(state, baseline), true);
       return baseline;
     },
-    /** Renames a baseline or changes the pages it applies to. Returns why it could not be done, or null. */
-    update(id: string, edit: BaselineEdit, pageUrl: string): string | null {
-      const result = editBaseline(state, id, edit, pageUrl);
+    /** Renames a baseline or changes the pages and screen sizes it applies to. Returns why it could not be done, or null. */
+    update(id: string, edit: BaselineEdit, pageUrl: string, viewport?: Baseline['viewportLabel']): string | null {
+      const result = editBaseline(state, id, edit, pageUrl, viewport);
       if (result.error !== null) return result.error;
       apply(result.baselines, true);
       return null;

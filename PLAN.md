@@ -787,7 +787,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 **Exit:** a round trip from issue to prompt to code change to "Verified fixed" works on the Vite + React fixture app.
 
 ### v0.5 — Baselines, regression & reporting
-- Named baselines (per URL pattern and viewport) (built, Revision 3.11; rename and edit the pattern, Revision 3.19)
+- Named baselines (per URL pattern and viewport) (built, Revision 3.11; rename and edit the pattern, Revision 3.19; screen size, Revision 3.28)
 - Regression diff keyed by `dedupeKey`: new, resolved, and changed confidence or severity; cluster drift; category deltas (built, Revision 3.11)
 - Redacted exports as Markdown, JSON (`schemaVersion`), and self-contained HTML (built, Revision 3.12; the comparison with a baseline too, Revision 3.18)
 - **Stretch:** a Next.js integration, if not covered in v0.4
@@ -816,6 +816,13 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.28 (from Revision 3.27)
+1. **Change the screen size a baseline applies to (v0.5).** The baseline's edit form has a "Screen size" choice: only the size of the page being looked at, or any size. A baseline was tied to the screen size class it was saved at (mobile, tablet, desktop or custom); widening it to "any" lets one saved summary be compared at every size, and the picker marks such a baseline "any size".
+   - **Model.** `Baseline.viewportLabel` gains the value `any`. `baselinesFor` matches a baseline when its size is `any` or equals the report's. `editBaseline` takes the size of the page being viewed as a fifth argument and, as with the pattern, refuses a change that would hide the baseline from where it is being edited: it may become `any` or the size being viewed, never another size. An unknown value is refused. Name-only and pattern-only edits leave the size alone. Older saved baselines read as before (their sizes are all valid), so no storage migration.
+   - **What stays the same.** Only the name, the pattern and the size can change; the saved summary (score, category scores, findings, component groups, date, schema version) does not. A baseline compared at a different size than it was saved at is a comparison of different layouts, so the form says layout and component findings can differ without anything having got worse; nothing is hidden or adjusted automatically.
+   - Tests: widening and narrowing, refusal of a size that would hide it or is not a size, the summary untouched, reading back from storage, the store, and an e2e run that saves at 1280 wide, finds nothing at 390, widens to any size and then finds the baseline and its comparison at 390.
+   - Still not built for v0.5: a JSON import and the Next.js stretch.
 
 ### Revision 3.27 (from Revision 3.26)
 1. **Score caps in settings (v0.2, §12).** The settings view has a "Score caps" section: a checkbox to cap the score when a critical issue is found, and four numbers for what the score cannot go above with one or with two or more critical accessibility issues, and with one or with two or more critical layout issues (defaults 70, 60, 80, 72; whole numbers from 0 to 100). §12 says the caps are "configurable and can be turned off"; until now only the scoring code could do so.
@@ -885,7 +892,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 1. **Rename a baseline and choose the pages it applies to (v0.5).** The Baseline tab has an "Edit" button next to the baseline picker, opening a small form with the name and an "Applies to" pattern (`*` stands for any part that changes, for example `https://shop.test/products/*`). A baseline was saved for the exact page it was taken on; this lets one cover a family of pages (the matcher already understood `*`, so only the editing was missing).
    - **Checks** (`editBaseline`, `patternProblem` in `analyzers/baseline.ts`, pure): the name cannot be empty (trimmed, 60 characters); the pattern must start with `http://` or `https://`, have something besides wildcards after it, stay under 300 characters, and **still match the page being viewed**, so a baseline cannot be edited out of sight. A refused edit changes nothing and says why next to the form.
    - Only the name and the pattern change. The saved summary (score, category scores, findings, component groups, date, schema version and screen size) stays exactly as it was, so a widened baseline compares the same way it did.
-   - Not built for v0.5: a JSON import, changing the screen size a baseline applies to, and the Next.js stretch.
+   - Not built for v0.5: a JSON import and the Next.js stretch (changing the screen size came in Revision 3.28).
    - Tests: the edit rules (rename, widen so another page matches, summary untouched, empty name, a pattern that would hide it, malformed and wildcard-only patterns, the length limit, a vanished baseline), the store (kept in storage, listeners told once, nothing told on a refusal), and an e2e run that refuses a hiding pattern, widens to the whole site and finds the baseline again on another page.
 
 ### Revision 3.18 (from Revision 3.17)
