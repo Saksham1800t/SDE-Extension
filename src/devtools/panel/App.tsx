@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { originToPattern } from '../../background/origin-pattern';
-import { resolveConfig } from '../../analyzers/settings';
+import { resolveConfig, resolveScoring } from '../../analyzers/settings';
 import type { AuditReport } from '../../types/audit';
 import { PORT_NAME, isWorkerToPanel, type PanelToWorker } from '../../types/messages';
 import { HealthReportView } from './components/HealthReportView';
@@ -220,7 +220,7 @@ export function App() {
 
   useEffect(() => void settingsStore.load(), []);
   useEffect(() => void baselineStore.load(), []);
-  useEffect(() => scanStore.setConfig(resolveConfig(settings)), [settings]);
+  useEffect(() => scanStore.setConfig(resolveConfig(settings), resolveScoring(settings)), [settings]);
 
   const ready = gate.granted && gate.registered;
   const report = scan.result?.report;
@@ -298,6 +298,8 @@ export function App() {
           seenRules={seenRules}
           onRuleEnabled={settingsStore.setRuleEnabled}
           onThreshold={settingsStore.setThreshold}
+          onCapsEnabled={settingsStore.setCapsEnabled}
+          onCap={settingsStore.setCap}
           discovered={report?.discovered ?? null}
           onTokens={settingsStore.setTokens}
           onReset={settingsStore.reset}

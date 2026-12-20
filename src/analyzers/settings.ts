@@ -1,17 +1,24 @@
 // User settings: which rules are switched off and a few thresholds. Pure: no storage, no DOM. The panel keeps them in
 // chrome.storage.local and turns them into a RuleConfig for the analyzers, so changing one re-scores the scan already taken.
-import type { RuleConfig } from '../types/config';
-import { DEFAULT_RULE_CONFIG } from '../types/config';
+import type { RuleConfig, ScoringConfig } from '../types/config';
+import { DEFAULT_RULE_CONFIG, DEFAULT_SCORING_CONFIG } from '../types/config';
 import type { TokenSet } from '../types/tokens';
 import { sanitizeTokenSet } from './token-formats';
 
 export type ThresholdKey = 'maxFontFamilies' | 'minBodyLineHeight' | 'clusterModeShare' | 'clusterMinMembers';
+
+/** The score caps a person can change (PLAN §12): what the score cannot go above while critical accessibility or layout issues are found. */
+export type CapKey = 'accessibilityOne' | 'accessibilityMany' | 'layoutOne' | 'layoutMany';
 
 export interface Settings {
   version: 1;
   /** Every rule id that is switched off, defaults included. */
   mutedRules: string[];
   thresholds: Partial<Record<ThresholdKey, number>>;
+  /** Cap values that differ from the defaults. Absent: the defaults. */
+  caps?: Partial<Record<CapKey, number>>;
+  /** The caps are switched off altogether. Absent: they apply. */
+  capsOff?: true;
   /** Design tokens the person imported or adopted; the page is compared with them (PLAN §8.2 tier 3). */
   tokens: TokenSet | null;
 }
@@ -31,6 +38,32 @@ export const THRESHOLDS: readonly ThresholdSpec[] = [
   { key: 'clusterModeShare', label: 'How alike a group must be', hint: 'Share of a button or input group that must agree on a style before the rest count as outliers.', min: 0.5, max: 1, step: 0.05 },
   { key: 'clusterMinMembers', label: 'Smallest group to compare', hint: 'Buttons and inputs are only compared in groups at least this large.', min: 2, max: 12, step: 1 },
 ];
+
+export interface CapSpec {
+  key: CapKey;
+  label: string;
+  hint: string;
+}
+
+/** Whole numbers from 0 to 100. */
+export const CAP_MIN = 0;
+export const CAP_MAX = 100;
+
+export const CAPS: readonly CapSpec[] = [
+  { key: 'accessibilityOne', label: 'One critical accessibility issue', hint: 'The score cannot be higher than this while the page has one.' },
+  { key: 'accessibilityMany', label: 'Two or more critical accessibility issues', hint: 'The lower this, the harder a page with several is marked.' },
+  { key: 'layoutOne', label: 'One critical layout issue', hint: 'The score cannot be higher than this while the page has one.' },
+  { key: 'layoutMany', label: 'Two or more critical layout issues', hint: 'The lower this, the harder a page with several is marked.' },
+];
+
+const CAP_DEFAULTS: Record<CapKey, number> = {
+  accessibilityOne: DEFAULT_SCORING_CONFIG.criticalCaps.accessibility.one,
+  accessibilityMany: DEFAULT_SCORING_CONFIG.criticalCaps.accessibility.many,
+  layoutOne: DEFAULT_SCORING_CONFIG.criticalCaps.layout.one,
+  layoutMany: DEFAULT_SCORING_CONFIG.criticalCaps.layout.many,
+};
+
+export const capDefault = (key: CapKey): number => CAP_DEFAULTS[key];
 
 export interface RuleInfo {
   id: string;
@@ -74,7 +107,7 @@ function clamp(spec: ThresholdSpec, value: number): number {
 /** Turns anything read from storage into valid settings; unknown or broken parts fall back to the defaults. */
 export function sanitizeSettings(raw: unknown): Settings {
   if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_SETTINGS, mutedRules: [...DEFAULT_SETTINGS.mutedRules] };
-  const r = raw as { mutedRules?: unknown; thresholds?: unknown; tokens?: unknown };
+  const r = raw as { mutedRules?: unknown; thresholds?: unknown; tokens?: unknown; caps?: unknown; capsOff?: unknown };
   const muted = Array.isArray(r.mutedRules) ? [...new Set(r.mutedRules.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length < 200))] : [...DEFAULT_SETTINGS.mutedRules];
   const thresholds: Settings['thresholds'] = {};
   if (typeof r.thresholds === 'object' && r.thresholds !== null) {
@@ -84,11 +117,59 @@ export function sanitizeSettings(raw: unknown): Settings {
       if (typeof v === 'number' && Number.isFinite(v)) thresholds[spec.key] = clamp(spec, v);
     }
   }
-  return { version: 1, mutedRules: muted, thresholds, tokens: sanitizeTokenSet(r.tokens) };
+  const caps: NonNullable<Settings['caps']> = {};
+  if (typeof r.caps === 'object' && r.caps !== null) {
+    const c = r.caps as Record<string, unknown>;
+    for (const spec of CAPS) {
+      const v = c[spec.key];
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        const next = Math.min(CAP_MAX, Math.max(CAP_MIN, Math.round(v)));
+        if (next !== CAP_DEFAULTS[spec.key]) caps[spec.key] = next;
+      }
+    }
+  }
+  return {
+    version: 1,
+    mutedRules: muted,
+    thresholds,
+    ...(Object.keys(caps).length > 0 ? { caps } : {}),
+    ...(r.capsOff === true ? { capsOff: true as const } : {}),
+    tokens: sanitizeTokenSet(r.tokens),
+  };
 }
 
 export function resolveConfig(settings: Settings): RuleConfig {
   return { ...DEFAULT_RULE_CONFIG, ...settings.thresholds, mutedRules: [...settings.mutedRules], tokenSet: settings.tokens };
+}
+
+/** The scoring rules with the person's caps in place. A cap for two or more issues is never above the cap for one. */
+export function resolveScoring(settings: Settings): ScoringConfig {
+  const v = (key: CapKey) => settings.caps?.[key] ?? CAP_DEFAULTS[key];
+  return {
+    ...DEFAULT_SCORING_CONFIG,
+    criticalCaps: {
+      enabled: settings.capsOff !== true,
+      accessibility: { one: v('accessibilityOne'), many: Math.min(v('accessibilityMany'), v('accessibilityOne')) },
+      layout: { one: v('layoutOne'), many: Math.min(v('layoutMany'), v('layoutOne')) },
+    },
+  };
+}
+
+export function withCapsEnabled(settings: Settings, enabled: boolean): Settings {
+  const next = { ...settings };
+  delete next.capsOff;
+  return enabled ? next : { ...next, capsOff: true };
+}
+
+export function withCap(settings: Settings, key: CapKey, value: number): Settings {
+  if (!CAPS.some((c) => c.key === key) || !Number.isFinite(value)) return settings;
+  const next = Math.min(CAP_MAX, Math.max(CAP_MIN, Math.round(value)));
+  const caps = { ...settings.caps };
+  if (next === CAP_DEFAULTS[key]) delete caps[key]; // back at the default: nothing to remember
+  else caps[key] = next;
+  const next2 = { ...settings };
+  delete next2.caps;
+  return Object.keys(caps).length > 0 ? { ...next2, caps } : next2;
 }
 
 export function withRuleEnabled(settings: Settings, ruleId: string, enabled: boolean): Settings {
@@ -113,5 +194,5 @@ export function withTokens(settings: Settings, tokens: TokenSet | null): Setting
 export function isDefault(settings: Settings): boolean {
   const a = [...settings.mutedRules].sort().join('|');
   const b = [...DEFAULT_SETTINGS.mutedRules].sort().join('|');
-  return a === b && Object.keys(settings.thresholds).length === 0; // tokens are the person's own data, not a setting to reset
+  return a === b && Object.keys(settings.thresholds).length === 0 && !settings.caps && settings.capsOff !== true; // tokens are the person's own data, not a setting to reset
 }

@@ -761,7 +761,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - Token import/adopt/export (CSS, Tailwind, W3C) (built, Revision 3.7; the stylesheet index, tier 2, is still to do)
 - Typography and spacing analyzers
 - Card and badge clustering (built, Revision 3.6)
-- Settings: rule toggles and thresholds (built, Revision 3.4); caps and debounce still to do
+- Settings: rule toggles and thresholds (built, Revision 3.4); score caps (built, Revision 3.27); the debounce setting waits for incremental rescans (§9.3), which are not built
 - Cross-origin frame grants (built, Revision 3.9)
 - APCA advisory, if the license is cleared: **not cleared, not built** (Revision 3.10)
 - Eval corpus: 20 of the 30 sites (Revision 3.10, and the custom-widgets page in Revision 3.17), with a token set per page where the page has one
@@ -816,6 +816,14 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.27 (from Revision 3.26)
+1. **Score caps in settings (v0.2, §12).** The settings view has a "Score caps" section: a checkbox to cap the score when a critical issue is found, and four numbers for what the score cannot go above with one or with two or more critical accessibility issues, and with one or with two or more critical layout issues (defaults 70, 60, 80, 72; whole numbers from 0 to 100). §12 says the caps are "configurable and can be turned off"; until now only the scoring code could do so.
+   - **Where it is kept.** `Settings` gains two optional fields, `caps` (only values that differ from the defaults) and `capsOff`, so settings saved earlier read as before and the schema version stays 1. `sanitizeSettings` rounds and limits what storage hands back and drops unknown keys; `withCap` and `withCapsEnabled` forget a value that is back at its default; "Reset to defaults" clears them with the rest. `resolveScoring(settings)` builds the `ScoringConfig`, and never lets the cap for several issues rise above the cap for one (the lower of the two is used).
+   - **How it reaches the score.** The panel sends the scoring config to the analysis worker with the rule config (`config` message, `scoring` optional), and the worker passes it to `analyze`. Changing a cap or the switch re-scores the scan on screen without a rescan, like a rule toggle. The score explanation already names the cap in use ("Cap 50: 1 critical layout issue") or says "Critical caps: turned off".
+   - **Effect on baselines.** Scores are not comparable across different caps, as they are not across different thresholds; a comparison still goes by findings (`dedupeKey`), which caps do not change.
+   - **The mutation debounce is not added.** `mutationDebounceMs` (§9.3, 150 to 2000 ms or manual only) belongs to incremental rescans, which are not built: nothing in the panel or the content script watches the page for changes, and a rescan is always started by the person. A setting with nothing behind it would only mislead, so the config field stays unused and the setting waits for that feature. §9.3 is now listed as its own roadmap gap.
+   - Tests: the model (defaults unchanged, rounding and limits, back-to-default forgetting, several-never-above-one, on and off, storage repair), the score changing as the settings say, and an e2e on a page with a critical layout issue (cap 80 in the explanation, a lower cap re-scores it to 50 without a rescan, switching off lifts it and disables the numbers, a fresh panel remembers, reset restores).
 
 ### Revision 3.26 (from Revision 3.25)
 1. **Chrome and Edge matrix (v0.3 exit).** The whole end-to-end suite now also runs in Microsoft Edge: a second Playwright project, `e2e-edge`, runs the same `tests/e2e` files with `channel: 'msedge'`, and `npm run test:e2e:edge` builds and runs it. The browser fixture reads the project's channel and passes it on; the `e2e` project is unchanged. A small guard test (`tests/e2e/browser.spec.ts`) checks that each project is the browser it is named for (the user agent has `Edg/` in Edge and not in the other), so a setup mistake cannot make the matrix run one browser twice.

@@ -1,10 +1,66 @@
 import { describe, expect, it, vi } from 'vitest';
 import { analyze } from '../../src/analyzers';
-import { DEFAULT_SETTINGS, isDefault, resolveConfig, RULE_CATALOG, sanitizeSettings, THRESHOLDS, withRuleEnabled, withThreshold } from '../../src/analyzers/settings';
+import { CAPS, DEFAULT_SETTINGS, isDefault, resolveConfig, resolveScoring, RULE_CATALOG, sanitizeSettings, THRESHOLDS, withCap, withCapsEnabled, withRuleEnabled, withThreshold } from '../../src/analyzers/settings';
+import { computeScore } from '../../src/analyzers/scoring';
+import type { AuditIssue } from '../../src/types/audit';
 import { createSettingsStore, SETTINGS_KEY } from '../../src/devtools/panel/stores/settings-store';
-import { DEFAULT_RULE_CONFIG } from '../../src/types/config';
+import { DEFAULT_RULE_CONFIG, DEFAULT_SCORING_CONFIG } from '../../src/types/config';
 import { el, many } from './factory';
 import type { FrameSnapshot } from '../../src/types/snapshot';
+
+describe('score caps', () => {
+  const critical = (n: number): AuditIssue[] =>
+    Array.from({ length: n }, (_, i) => ({
+      dedupeKey: `k${i}`, ruleId: `layout/r${i}`, source: 'native', category: 'layout-responsive', severity: 'critical', confidence: 'heuristic', outcome: 'fail', criticalDomain: 'layout',
+      title: 't', explanation: 'why.', evidence: {}, occurrenceCount: 1, elementIds: [], selectors: [], currentValue: '', fix: 'f',
+    }) as AuditIssue);
+  const scoreWith = (n: number, cfg = DEFAULT_SCORING_CONFIG) => computeScore({ issues: critical(n), applicableChecks: { 'layout-responsive': 40 } }, cfg).score;
+
+  it('keeps the defaults when nothing was changed', () => {
+    expect(resolveScoring(DEFAULT_SETTINGS)).toEqual(DEFAULT_SCORING_CONFIG);
+    expect(CAPS.map((c) => c.key)).toEqual(['accessibilityOne', 'accessibilityMany', 'layoutOne', 'layoutMany']);
+  });
+
+  it('changes a cap, rounds and limits it, and forgets a value that equals the default', () => {
+    const s = withCap(DEFAULT_SETTINGS, 'layoutOne', 55.6);
+    expect(s.caps).toEqual({ layoutOne: 56 });
+    expect(resolveScoring(s).criticalCaps.layout.one).toBe(56);
+    expect(withCap(DEFAULT_SETTINGS, 'layoutOne', 400).caps).toEqual({ layoutOne: 100 });
+    expect(withCap(DEFAULT_SETTINGS, 'layoutOne', -5).caps).toEqual({ layoutOne: 0 });
+    expect(withCap(s, 'layoutOne', 80)).toEqual(DEFAULT_SETTINGS); // back at the default: nothing is kept
+    expect(withCap(DEFAULT_SETTINGS, 'layoutOne', Number.NaN)).toBe(DEFAULT_SETTINGS);
+    expect(isDefault(s)).toBe(false);
+  });
+
+  it('never lets the cap for several issues rise above the cap for one', () => {
+    const s = withCap(DEFAULT_SETTINGS, 'layoutOne', 50);
+    expect(resolveScoring(s).criticalCaps.layout).toEqual({ one: 50, many: 50 }); // the default for several is 72
+    expect(resolveScoring(withCap(s, 'layoutMany', 40)).criticalCaps.layout).toEqual({ one: 50, many: 40 });
+  });
+
+  it('switches the caps off and on', () => {
+    const off = withCapsEnabled(DEFAULT_SETTINGS, false);
+    expect(off.capsOff).toBe(true);
+    expect(resolveScoring(off).criticalCaps.enabled).toBe(false);
+    expect(isDefault(off)).toBe(false);
+    expect(withCapsEnabled(off, true)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('changes the score the way the settings say', () => {
+    expect(scoreWith(1)).toBe(80);
+    expect(scoreWith(1, resolveScoring(withCap(DEFAULT_SETTINGS, 'layoutOne', 60)))).toBe(60);
+    expect(scoreWith(2, resolveScoring(withCap(DEFAULT_SETTINGS, 'layoutMany', 30)))).toBe(30);
+    expect(scoreWith(1, resolveScoring(withCapsEnabled(DEFAULT_SETTINGS, false)))).toBeGreaterThan(80);
+  });
+
+  it('repairs caps read from storage', () => {
+    const s = sanitizeSettings({ caps: { layoutOne: 61.4, layoutMany: 'x', accessibilityOne: 500, bogus: 3, accessibilityMany: 60 }, capsOff: true });
+    expect(s.caps).toEqual({ layoutOne: 61, accessibilityOne: 100 }); // accessibilityMany equals its default, so it is not kept
+    expect(s.capsOff).toBe(true);
+    expect(sanitizeSettings({ capsOff: 'yes', caps: 'nope' })).toEqual(DEFAULT_SETTINGS);
+    expect(sanitizeSettings({ caps: { layoutOne: 80 } })).toEqual(DEFAULT_SETTINGS);
+  });
+});
 
 describe('settings', () => {
   it('starts from the defaults, including the rules that ship switched off', () => {
