@@ -178,8 +178,9 @@ function isTextInfo(v: unknown): boolean {
 
 function isStateProbe(p: unknown): boolean {
   if (!isStateTarget(p)) return false;
-  const rest = p as unknown as { disabled?: unknown; changes?: unknown; text?: unknown };
+  const rest = p as unknown as { disabled?: unknown; changes?: unknown; text?: unknown; look?: unknown };
   if (rest.text !== undefined && !isTextInfo(rest.text)) return false;
+  if (rest.look !== undefined && !(isStr(rest.look) && rest.look.length <= 2000)) return false;
   const names = (c: unknown) => Array.isArray(c) && c.length <= 40 && c.every((n) => isStr(n) && n.length <= 40);
   return isBool(rest.disabled) && isRecord(rest.changes) && PROBE_STATES.every((st) => names((rest.changes as Record<string, unknown>)[st]));
 }

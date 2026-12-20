@@ -101,7 +101,8 @@ async function probeOne(send: Send, rootId: number, target: StateTarget): Promis
         looks: { rest: textLook(looks.rest!), hover: textLook(looks.hover!), 'focus-visible': textLook(looks['focus-visible']!), active: textLook(looks.active!) },
       }
     : undefined;
-  return { ...target, disabled: isDisabled(attributes), changes, ...(text ? { text } : {}) };
+  const look = VISUAL_PROPERTIES.map((p) => looks.rest![p] ?? '').join('|');
+  return { ...target, disabled: isDisabled(attributes), changes, look, ...(text ? { text } : {}) };
 }
 
 /** Looks at each target in turn. Throws when the debugger cannot be used at all; a target that cannot be found is only counted. */

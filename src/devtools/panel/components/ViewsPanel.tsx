@@ -128,6 +128,7 @@ function StatesSection({ onRun, clusters, busy }: { onRun: (targets: StateTarget
         <div className="space-y-2" data-testid="states-results">
           <p className="text-sm" data-testid="states-summary">
             {a.summary.checked} element{a.summary.checked === 1 ? '' : 's'} tried: {a.summary.withFocusIndicator} show keyboard focus, {a.summary.withHoverChange} change on hover, {a.summary.withPressedChange} change when pressed. Text contrast was worked out for {a.summary.contrastJudged} of them.
+            {a.summary.disabled > 0 && ` ${a.summary.disabled} disabled ${a.summary.disabled === 1 ? 'element was' : 'elements were'} compared with the enabled ones.`}
             {a.summary.unresolved > 0 && ` ${a.summary.unresolved} could not be found to try.`}
           </p>
           {a.findings.length === 0 ? (

@@ -179,6 +179,16 @@ describe('forced colors messages', () => {
   });
 });
 
+describe('look at rest in a state probe', () => {
+  const probe = { elementId: 'e', selector: '#a', group: 'g', kind: 'button', disabled: false, changes: { hover: [], 'focus-visible': [], active: [] } };
+  it('is optional, and a string of reasonable length when present', () => {
+    expect(isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [probe], unresolved: 0 } })).toBe(true);
+    expect(isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [{ ...probe, look: 'a|b' }], unresolved: 0 } })).toBe(true);
+    expect(isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [{ ...probe, look: 5 }], unresolved: 0 } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/states', tabId: 1, result: { probes: [{ ...probe, look: 'x'.repeat(2001) }], unresolved: 0 } })).toBe(false);
+  });
+});
+
 describe('key handler messages', () => {
   const target = { path: 'div:nth-child(1)', tag: 'div', role: 'button', ownClick: true, ownKey: false, aboveClick: false, aboveKey: false };
   it('accepts a request that carries only the tab', () => {

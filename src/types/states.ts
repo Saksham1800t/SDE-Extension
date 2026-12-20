@@ -32,6 +32,8 @@ export interface StateProbe extends StateTarget {
   disabled: boolean;
   /** Which visual properties differ from the resting look (hover, focus) or from the hovered look (pressed). Empty: no visible change. */
   changes: Record<ProbeState, string[]>;
+  /** The look at rest, the visual properties joined into one string, so a disabled element can be compared with the enabled ones of its group. */
+  look?: string;
   /** Only for elements that draw their own text. */
   text?: { fontSizePx: number; fontWeight: number; looks: Record<'rest' | ProbeState, TextLook> };
 }

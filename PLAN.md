@@ -772,7 +772,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - **Day-1 spike:** element ↔ CDP node mapping (§7.3) on Chrome and Edge (by selector, built in Revision 3.15; the isolated-world route is still to do)
 - Session manager with conflict handling (built, Revision 3.13)
 - Multi-viewport audit (built, Revision 3.13)
-- Interaction-state and dark-mode audit (§8.7b) (dark mode built, Revision 3.14; hover and keyboard focus built, Revision 3.15; contrast per state, Revision 3.20; reduced motion, Revision 3.21; forced colors, Revision 3.22)
+- Interaction-state and dark-mode audit (§8.7b) (dark mode built, Revision 3.14; hover and keyboard focus built, Revision 3.15; contrast per state, Revision 3.20; reduced motion, Revision 3.21; forced colors, Revision 3.22; disabled controls, Revision 3.24)
 - Tier 1 matched-style provenance
 - Interactive keyboard check (Tab walk, traps, obscured focus built, Revision 3.16; listener inspection, Revision 3.23; per-stop focus ring and activation testing still to do)
 - Guarded activation testing on dev origins only
@@ -816,6 +816,14 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.24 (from Revision 3.23)
+1. **Disabled controls (v0.3, §8.7b, the `:disabled`-styled variant).** The "Hover and keyboard focus" check now also looks at disabled elements. §8.7b said to force a `:disabled` state with `CSS.forcePseudoState`, but that call only supports `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:hover`, `:target` and `:visited`, so the disabled variant is judged from the disabled controls the page already has: the scan already puts them in their component groups, and the probe already read them (and always marked them disabled).
+   - **What the probe adds:** each element's look at rest, the sixteen visual properties it already compares, joined into one string (`look`, optional in the message and bounded). Nothing more is read from the page.
+   - **What is reported** (`analyzers/interaction-states.ts`): a disabled element whose look at rest is exactly that of an enabled one in its group is a **heuristic** warning ("looks the same as the enabled ones"); the text notes that a cursor or the text itself may tell it apart, which touch and magnifier users may miss. A disabled element that changes when hovered, as an enabled one does, is a **heuristic** info finding (a `:hover` rule without `:not(:disabled)`). A disabled element with no enabled one in its group to compare with is not judged. Disabled elements are still left out of the focus, hover-majority and contrast checks and out of the "elements tried" count; the summary says how many disabled ones were compared.
+   - Not part of the score or the saved report, like the rest of this section.
+   - Tests: the rules (same look, different look, no enabled group member, another group, no look read, hover reaction), the probe keeping the look, the message guard, and an e2e on a page with an enabled trio, a disabled button with no styling of its own, a faded one and a faded one that still reacts to hover (the first and the last are named).
+   - §8.7b is now fully built: forced states, contrast in each state, color schemes, reduced motion, forced colors and the disabled variant.
 
 ### Revision 3.23 (from Revision 3.22)
 1. **Listener inspection (v0.3, §8.6 CDP pass, step 5).** The **Views** tab has a sixth section, "Keys on custom controls". One press finds the own-made controls with a button, link, checkbox or switch role that have a tabindex, and asks the browser which events are listened for on each and on everything above it, up to the window (`DOMDebugger.getEventListeners`). Nothing is clicked, pressed or run. Native controls, controls with no tabindex (the static rule `keyboard/role-not-focusable` already reports them), disabled or unseen ones and ones inside shadow trees are left out; 60 controls at most. Each node is asked once however many controls sit under it, and the page objects the check held are released, also after a failure.

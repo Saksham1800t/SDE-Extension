@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>disabled states</title>
+<style>
+  body { margin: 0; padding: 24px; font: 16px/1.5 sans-serif; background: #ffffff; color: #111111; }
+  .b { font: 500 14px/1 sans-serif; padding: 10px 16px; border: 0; border-radius: 6px; background: #2563eb; color: #ffffff; margin: 0 8px 8px 0; }
+  .b:hover:not(:disabled) { background: #1d4ed8; }
+  .b:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+  /* Told apart from the enabled ones: faded. */
+  .b.faded:disabled, .b.lively:disabled { opacity: 0.5; }
+  /* Faded, but it still darkens under the pointer, as the enabled ones do. */
+  .b.lively:hover { background: #1d4ed8; }
+</style></head>
+<body><main>
+  <h1>Disabled states</h1>
+  <button class="b" id="one">Save</button>
+  <button class="b" id="two">Send</button>
+  <button class="b" id="three">Open</button>
+  <!-- Nothing sets it apart: same colors, same opacity. -->
+  <button class="b" id="same" disabled>Locked</button>
+  <!-- Faded and still: fine. -->
+  <button class="b faded" id="faded" disabled>Wait</button>
+  <!-- Faded, but reacts to the pointer. -->
+  <button class="b lively" id="lively" disabled>Soon</button>
+</main></body>
+</html>

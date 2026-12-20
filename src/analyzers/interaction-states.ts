@@ -28,7 +28,7 @@ export function pickStateTargets(clusters: readonly ComponentCluster[]): StateTa
   return out;
 }
 
-export type StateFindingKind = 'no-focus-indicator' | 'no-hover-change' | 'low-contrast-in-state';
+export type StateFindingKind = 'no-focus-indicator' | 'no-hover-change' | 'low-contrast-in-state' | 'disabled-looks-enabled' | 'disabled-reacts-to-hover';
 
 export interface StateFinding {
   id: string;
@@ -64,6 +64,32 @@ const noHover = (p: StateProbe, changing: number, total: number): StateFinding =
   title: `A ${p.kind} does not react to the pointer, unlike the others like it`,
   explanation: `${changing} of the ${total} similar ${p.kind}s that were checked change when hovered; this one does not. It may be on purpose, or a hover style that was missed on one variant.`,
   fix: 'Give it the same :hover style as the others, or leave it if it is meant to look inert.',
+  elementId: p.elementId,
+  selector: p.selector,
+  group: p.group,
+});
+
+const looksEnabled = (p: StateProbe): StateFinding => ({
+  id: `disabled-looks-enabled::${p.elementId}`,
+  kind: 'disabled-looks-enabled',
+  severity: 'warning',
+  confidence: 'heuristic',
+  title: `A disabled ${p.kind} looks the same as the enabled ones like it`,
+  explanation: 'Its colors, border, shadow and opacity are exactly those of an enabled one in its group, so nothing on screen says it cannot be used. It may be told apart by its cursor or its text, which a person using touch or a screen magnifier may not notice.',
+  fix: 'Give disabled controls a look of their own, for example a lighter color and background, or reduced opacity, as well as cursor: not-allowed.',
+  elementId: p.elementId,
+  selector: p.selector,
+  group: p.group,
+});
+
+const disabledReacts = (p: StateProbe): StateFinding => ({
+  id: `disabled-reacts-to-hover::${p.elementId}`,
+  kind: 'disabled-reacts-to-hover',
+  severity: 'info',
+  confidence: 'heuristic',
+  title: `A disabled ${p.kind} still changes when it is hovered`,
+  explanation: `It changes (${p.changes.hover.join(', ')}) under the pointer as an enabled one does, which suggests it can be pressed.`,
+  fix: 'Keep the hover style off disabled controls, for example button:hover:not(:disabled).',
   elementId: p.elementId,
   selector: p.selector,
   group: p.group,
@@ -123,6 +149,8 @@ export interface StateSummary {
   contrastJudged: number;
   /** Elements the probe could not find in the page. */
   unresolved: number;
+  /** Disabled elements, which are not tried in the states above but are compared with the enabled ones. */
+  disabled: number;
 }
 
 export interface StateAnalysis {
@@ -140,6 +168,15 @@ export function analyzeStates(result: StateProbeResult): StateAnalysis {
     const { finding, judged } = lowContrast(p);
     if (judged) contrastJudged++;
     if (finding) findings.push(finding);
+  }
+
+  // A disabled element should not look like the enabled ones of its group, nor react to the pointer as they do.
+  const disabled = result.probes.filter((p) => p.disabled);
+  const enabledLooks = new Map<string, Set<string>>();
+  for (const p of live) if (p.look !== undefined) enabledLooks.set(p.group, (enabledLooks.get(p.group) ?? new Set()).add(p.look));
+  for (const p of disabled) {
+    if (p.look !== undefined && enabledLooks.get(p.group)?.has(p.look)) findings.push(looksEnabled(p));
+    if (p.changes.hover.length > 0) findings.push(disabledReacts(p));
   }
 
   const groups = new Map<string, StateProbe[]>();
@@ -160,6 +197,7 @@ export function analyzeStates(result: StateProbeResult): StateAnalysis {
       withPressedChange: live.filter((p) => p.changes.active.length > 0).length,
       contrastJudged,
       unresolved: result.unresolved,
+      disabled: disabled.length,
     },
   };
 }

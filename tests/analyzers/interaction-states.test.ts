@@ -80,6 +80,14 @@ describe('probing states through the debugger', () => {
     expect(FORCED.active).toEqual(['hover', 'active']);
   });
 
+  it('keeps the look at rest as one string, the same for elements that look the same', async () => {
+    const r = await probeStates(page().send, [target('#good'), target('#bare'), target('#off')]);
+    const looks = r.probes.map((p) => p.look);
+    expect(looks[0]).toBe(looks[1]);
+    expect(looks[1]).toBe(looks[2]);
+    expect(looks[0]).toContain('rgb(240, 240, 240)');
+  });
+
   it('notices a disabled element', async () => {
     const r = await probeStates(page().send, [target('#off')]);
     expect(r.probes[0]!.disabled).toBe(true);
@@ -181,7 +189,35 @@ describe('findings', () => {
     const { findings, summary } = analyzeStates({ probes: [probe('a'), probe('b', { focus: false })], unresolved: 3 });
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({ kind: 'no-focus-indicator', severity: 'warning', confidence: 'likely', elementId: 'b' });
-    expect(summary).toEqual({ checked: 2, withFocusIndicator: 1, withHoverChange: 2, withPressedChange: 0, contrastJudged: 0, unresolved: 3 });
+    expect(summary).toEqual({ checked: 2, withFocusIndicator: 1, withHoverChange: 2, withPressedChange: 0, contrastJudged: 0, unresolved: 3, disabled: 0 });
+  });
+
+  describe('disabled elements', () => {
+    const withLook = (id: string, look: string, o: { disabled?: boolean; hover?: boolean; group?: string } = {}): StateProbe => ({ ...probe(id, { disabled: o.disabled, hover: o.hover, group: o.group }), look });
+    const kinds = (probes: StateProbe[]) => analyzeStates({ probes, unresolved: 0 }).findings.filter((f) => f.kind.startsWith('disabled')).map((f) => [f.kind, f.elementId]);
+
+    it('flags a disabled element that looks exactly like an enabled one of its group', () => {
+      const probes = [withLook('a', 'blue'), withLook('off', 'blue', { disabled: true, hover: false })];
+      expect(kinds(probes)).toEqual([['disabled-looks-enabled', 'off']]);
+      const f = analyzeStates({ probes, unresolved: 0 }).findings.find((x) => x.kind === 'disabled-looks-enabled')!;
+      expect(f).toMatchObject({ severity: 'warning', confidence: 'heuristic' });
+      expect(analyzeStates({ probes, unresolved: 0 }).summary.disabled).toBe(1);
+    });
+
+    it('says nothing when it looks different, or has no enabled one to be compared with, or another group has the look', () => {
+      expect(kinds([withLook('a', 'blue'), withLook('off', 'grey', { disabled: true, hover: false })])).toEqual([]);
+      expect(kinds([withLook('off', 'blue', { disabled: true, hover: false })])).toEqual([]);
+      expect(kinds([withLook('a', 'blue', { group: 'link' }), withLook('off', 'blue', { disabled: true, hover: false })])).toEqual([]);
+      expect(kinds([{ ...probe('a') }, { ...probe('off', { disabled: true, hover: false }) }])).toEqual([]); // no look was read
+    });
+
+    it('flags a disabled element that still changes under the pointer, as a heuristic', () => {
+      const probes = [withLook('a', 'blue'), withLook('off', 'grey', { disabled: true })];
+      expect(kinds(probes)).toEqual([['disabled-reacts-to-hover', 'off']]);
+      const f = analyzeStates({ probes, unresolved: 0 }).findings.find((x) => x.kind === 'disabled-reacts-to-hover')!;
+      expect(f).toMatchObject({ severity: 'info', confidence: 'heuristic' });
+      expect(f.explanation).toContain('background-color');
+    });
   });
 
   it('does not expect a disabled element to react', () => {
