@@ -15,6 +15,7 @@ import { baselineStore } from './stores/baseline-store';
 import { keyboardStore } from './stores/keyboard-store';
 import { motionStore } from './stores/motion-store';
 import { forcedColorsStore } from './stores/forced-colors-store';
+import { listenersStore } from './stores/listeners-store';
 import { statesStore } from './stores/states-store';
 import type { StateTarget } from '../../types/states';
 import { schemeSteps, schemeStore, viewportSteps, viewportStore, type EmulationStore, type EmulationStep } from './stores/emulation-store';
@@ -100,9 +101,12 @@ export function App() {
   const runForcedColors = useCallback(() => {
     void forcedColorsStore.run({ tabId: tabIdRef.current, send, requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }), input: null });
   }, [send]);
+  const runListeners = useCallback(() => {
+    void listenersStore.run({ tabId: tabIdRef.current, send, requestPermission: () => chrome.permissions.request({ permissions: ['debugger'] }), input: null });
+  }, [send]);
   const runViews = useMemo(
-    () => ({ sizes: () => runEmulation(viewportStore, viewportSteps), schemes: () => runEmulation(schemeStore, schemeSteps), states: runStates, keyboard: runKeyboard, motion: runMotion, forcedColors: runForcedColors }),
-    [runEmulation, runStates, runKeyboard, runMotion, runForcedColors],
+    () => ({ sizes: () => runEmulation(viewportStore, viewportSteps), schemes: () => runEmulation(schemeStore, schemeSteps), states: runStates, keyboard: runKeyboard, motion: runMotion, forcedColors: runForcedColors, listeners: runListeners }),
+    [runEmulation, runStates, runKeyboard, runMotion, runForcedColors, runListeners],
   );
 
   useEffect(() => {
@@ -145,6 +149,7 @@ export function App() {
           keyboardStore.onMessage(raw);
           motionStore.onMessage(raw);
           forcedColorsStore.onMessage(raw);
+          listenersStore.onMessage(raw);
           break;
         case 'cdp/states':
           statesStore.onMessage(raw);
@@ -157,6 +162,9 @@ export function App() {
           break;
         case 'cdp/forced-colors':
           forcedColorsStore.onMessage(raw);
+          break;
+        case 'cdp/listeners':
+          listenersStore.onMessage(raw);
           break;
         case 'scan/chunk':
           scanStore.onChunk(raw);
@@ -192,6 +200,7 @@ export function App() {
       keyboardStore.reset();
       motionStore.reset();
       forcedColorsStore.reset();
+      listenersStore.reset();
       viewportStore.reset(); // stops a run of either kind that was in progress; it puts the old page back by itself
       overlayStore.bind((m) => port.postMessage(m), next.tabId);
       tabIdRef.current = next.tabId;

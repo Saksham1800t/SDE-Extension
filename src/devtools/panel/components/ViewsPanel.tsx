@@ -9,6 +9,7 @@ import { WALK_END_TEXT } from '../../../analyzers/keyboard-walk';
 import { keyboardStore } from '../stores/keyboard-store';
 import { motionStore } from '../stores/motion-store';
 import { forcedColorsStore } from '../stores/forced-colors-store';
+import { listenersStore } from '../stores/listeners-store';
 import { statesStore } from '../stores/states-store';
 import { btnPrimary, InfoIcon, SectionTitle } from './ui';
 
@@ -295,10 +296,71 @@ function ForcedColorsSection({ onRun, busy }: { onRun: () => void; busy: boolean
   );
 }
 
+function ListenersSection({ onRun, busy }: { onRun: () => void; busy: boolean }) {
+  const run = useSyncExternalStore(listenersStore.subscribe, listenersStore.getState);
+  const running = run.status === 'running';
+  const a = run.analysis;
+  return (
+    <div className="space-y-3" data-testid="keys-section">
+      <div className="space-y-2">
+        <SectionTitle>Keys on custom controls</SectionTitle>
+        <p className="flex items-start gap-1.5 text-sm text-fg-2">
+          <InfoIcon size={14} className="mt-0.5 shrink-0" />
+          <span>Asks the browser which events the page listens for on its own-made buttons, links, checkboxes and switches, to find ones that answer a click and no key. Nothing is clicked, pressed or run.</span>
+        </p>
+        <button type="button" className={btnPrimary} disabled={running || busy} onClick={onRun} data-testid="keys-run">
+          {running ? 'Looking…' : a ? 'Run again' : 'Check key handlers'}
+        </button>
+        {run.failure && (
+          <p role="alert" className="rounded-lg border border-err-line bg-err-bg px-3 py-2 text-sm text-err" data-testid="keys-failure" data-kind={run.failure.kind}>
+            {run.failure.message}
+          </p>
+        )}
+      </div>
+      {a && (
+        <div className="space-y-2" data-testid="keys-results">
+          <p className="text-sm" data-testid="keys-summary">
+            {a.summary.controls === 0
+              ? 'There are no custom controls that can take focus.'
+              : `${a.summary.controls} custom control${a.summary.controls === 1 ? '' : 's'}: ${a.summary.handled} listen for keys, ${a.summary.mouseOnly} answer only the mouse, ${a.summary.unsure} cannot be told, ${a.summary.silent} listen for neither.`}
+          </p>
+          {a.findings.length > 0 && (
+            <ul className="flex flex-col gap-2 text-sm">
+              {a.findings.map((f) => (
+                <li key={f.id} className="flex flex-col gap-0.5" data-testid="keys-finding" data-role={f.role}>
+                  <span className={TONE[f.severity]}>{f.title}</span>
+                  <code className="break-all text-xs text-fg-2">{f.path}</code>
+                  <span className="text-xs text-fg-2">{f.explanation}</span>
+                  <span className="text-xs text-fg-2">{f.fix}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {a.doubts.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-sm">To check by hand:</p>
+              <ul className="flex flex-col gap-1.5">
+                {a.doubts.map((d) => (
+                  <li key={d.path} className="flex flex-col gap-0.5" data-testid="keys-doubt" data-role={d.role}>
+                    <code className="break-all text-xs text-fg-2">{d.path}</code>
+                    <span className="text-xs text-fg-2">{d.reason}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="text-xs text-fg-2">Only controls with a button, link, checkbox or switch role and a tabindex are looked at, not ones inside a shadow tree. Listening for keys does not prove the right keys are handled. These are not part of the score.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   onRunViewports: () => void;
   onRunMotion: () => void;
   onRunForcedColors: () => void;
+  onRunListeners: () => void;
   onRunKeyboard: () => void;
   onRunSchemes: () => void;
   onRunStates: (targets: StateTarget[]) => void;
@@ -308,7 +370,7 @@ interface Props {
 }
 
 /** The same page under other conditions, through the opt-in debugger permission: other screen sizes, and the light and dark color schemes. */
-export function ViewsPanel({ onRunViewports, onRunSchemes, onRunStates, onRunKeyboard, onRunMotion, onRunForcedColors, clusters, scanning }: Props) {
+export function ViewsPanel({ onRunViewports, onRunSchemes, onRunStates, onRunKeyboard, onRunMotion, onRunForcedColors, onRunListeners, clusters, scanning }: Props) {
   const sizes = useSyncExternalStore(viewportStore.subscribe, viewportStore.getState);
   const schemes = useSyncExternalStore(schemeStore.subscribe, schemeStore.getState);
   const states = useSyncExternalStore(statesStore.subscribe, statesStore.getState);
@@ -316,7 +378,8 @@ export function ViewsPanel({ onRunViewports, onRunSchemes, onRunStates, onRunKey
   const motion = useSyncExternalStore(motionStore.subscribe, motionStore.getState);
   const forced = useSyncExternalStore(forcedColorsStore.subscribe, forcedColorsStore.getState);
   // A check is held back while a scan or another check is going: they share one debugger session.
-  const runs = { sizes, schemes, states, keyboard, motion, forced };
+  const keys = useSyncExternalStore(listenersStore.subscribe, listenersStore.getState);
+  const runs = { sizes, schemes, states, keyboard, motion, forced, keys };
   const busyExcept = (self: keyof typeof runs) => scanning || Object.entries(runs).some(([name, r]) => name !== self && r.status === 'running');
   return (
     <div className="space-y-6" data-testid="views-panel">
@@ -346,6 +409,7 @@ export function ViewsPanel({ onRunViewports, onRunSchemes, onRunStates, onRunKey
       <KeyboardSection onRun={onRunKeyboard} busy={busyExcept('keyboard')} />
       <MotionSection onRun={onRunMotion} busy={busyExcept('motion')} />
       <ForcedColorsSection onRun={onRunForcedColors} busy={busyExcept('forced')} />
+      <ListenersSection onRun={onRunListeners} busy={busyExcept('keys')} />
     </div>
   );
 }

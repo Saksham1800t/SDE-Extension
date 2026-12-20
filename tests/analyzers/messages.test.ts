@@ -178,3 +178,18 @@ describe('forced colors messages', () => {
     expect(isWorkerToPanel({ kind: 'cdp/forced-colors', tabId: 1, result: { normal: [] } })).toBe(false);
   });
 });
+
+describe('key handler messages', () => {
+  const target = { path: 'div:nth-child(1)', tag: 'div', role: 'button', ownClick: true, ownKey: false, aboveClick: false, aboveKey: false };
+  it('accepts a request that carries only the tab', () => {
+    expect(isPanelToWorker({ kind: 'cdp/probe-listeners', tabId: 1 })).toBe(true);
+    expect(isPanelToWorker({ kind: 'cdp/probe-listeners' })).toBe(false);
+  });
+  it('reads the list the worker sends back, and bounds it', () => {
+    expect(isWorkerToPanel({ kind: 'cdp/listeners', tabId: 1, result: { targets: [target] } })).toBe(true);
+    expect(isWorkerToPanel({ kind: 'cdp/listeners', tabId: 1, result: { targets: [{ ...target, role: 'tab' }] } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/listeners', tabId: 1, result: { targets: [{ ...target, ownKey: 1 }] } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/listeners', tabId: 1, result: { targets: Array.from({ length: 61 }, () => target) } })).toBe(false);
+    expect(isWorkerToPanel({ kind: 'cdp/listeners', tabId: 1, result: {} })).toBe(false);
+  });
+});

@@ -2,6 +2,7 @@
 import type { AxeMeta, AxeRuleSlice } from './a11y';
 import type { ElementSnapshot, FrameMeta } from './snapshot';
 import { MAX_MOTION_ITEMS, type MotionProbeResult } from './motion';
+import { HANDLER_ROLES, MAX_HANDLER_TARGETS, type HandlerProbeResult } from './handlers';
 import { CONTROL_EDGES, MAX_FORCED_CONTROLS, type ForcedColorsResult } from './forced-colors';
 import { MAX_TABBABLE, MAX_WALK_STOPS, type KeyboardWalk } from './keyboard';
 import { MAX_PROBE_TARGETS, PROBE_STATES, type StateProbeResult, type StateTarget } from './states';
@@ -51,6 +52,8 @@ export type PanelToWorker =
   | { kind: 'cdp/probe-motion'; tabId: number }
   /** Look at what marks the edge of each button and field, with and without forced colors (PLAN §8.7b). Answered with `cdp/forced-colors`. */
   | { kind: 'cdp/probe-forced-colors'; tabId: number }
+  /** Ask which events the custom controls and what is above them listen for (PLAN §8.6). Answered with `cdp/listeners`. */
+  | { kind: 'cdp/probe-listeners'; tabId: number }
   | { kind: 'cdp/release'; tabId: number };
 
 export type WorkerToPanel =
@@ -64,7 +67,8 @@ export type WorkerToPanel =
   | { kind: 'cdp/states'; tabId: number; result: StateProbeResult }
   | { kind: 'cdp/keyboard'; tabId: number; result: KeyboardWalk }
   | { kind: 'cdp/motion'; tabId: number; result: MotionProbeResult }
-  | { kind: 'cdp/forced-colors'; tabId: number; result: ForcedColorsResult };
+  | { kind: 'cdp/forced-colors'; tabId: number; result: ForcedColorsResult }
+  | { kind: 'cdp/listeners'; tabId: number; result: HandlerProbeResult };
 
 export type WorkerToContent =
   | ({ kind: 'scan/request'; requestId: string } & PhaseInfo)
@@ -204,6 +208,14 @@ function isForcedColorsResult(v: unknown): v is ForcedColorsResult {
   return isRecord(v) && list(v.normal) && list(v.forced);
 }
 
+function isHandlerTarget(v: unknown): boolean {
+  return isRecord(v) && isStr(v.path) && v.path.length <= 600 && isStr(v.tag) && v.tag.length <= 60 && isStr(v.role) && (HANDLER_ROLES as readonly string[]).includes(v.role) && isBool(v.ownClick) && isBool(v.ownKey) && isBool(v.aboveClick) && isBool(v.aboveKey);
+}
+
+function isHandlerResult(v: unknown): v is HandlerProbeResult {
+  return isRecord(v) && Array.isArray(v.targets) && v.targets.length <= MAX_HANDLER_TARGETS && v.targets.every(isHandlerTarget);
+}
+
 const WALK_ENDS = new Set(['cycle', 'left-page', 'stuck', 'limit']);
 
 function isKeyStop(v: unknown): boolean {
@@ -252,6 +264,7 @@ export function isPanelToWorker(v: unknown): v is PanelToWorker {
     case 'cdp/walk-keyboard':
     case 'cdp/probe-motion':
     case 'cdp/probe-forced-colors':
+    case 'cdp/probe-listeners':
     case 'cdp/release':
       return isNum(v.tabId);
     default:
@@ -289,6 +302,8 @@ export function isWorkerToPanel(v: unknown): v is WorkerToPanel {
       return isNum(v.tabId) && isMotionResult(v.result);
     case 'cdp/forced-colors':
       return isNum(v.tabId) && isForcedColorsResult(v.result);
+    case 'cdp/listeners':
+      return isNum(v.tabId) && isHandlerResult(v.result);
     default:
       return false;
   }
@@ -325,5 +340,5 @@ export function isContentToWorker(v: unknown): v is ContentToWorker {
 }
 
 export const MESSAGE_KINDS: readonly Kind[] = [
-  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state', 'cdp/probe-states', 'cdp/states', 'cdp/walk-keyboard', 'cdp/keyboard', 'cdp/probe-motion', 'cdp/motion', 'cdp/probe-forced-colors', 'cdp/forced-colors',
+  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state', 'cdp/probe-states', 'cdp/states', 'cdp/walk-keyboard', 'cdp/keyboard', 'cdp/probe-motion', 'cdp/motion', 'cdp/probe-forced-colors', 'cdp/forced-colors', 'cdp/probe-listeners', 'cdp/listeners',
 ];

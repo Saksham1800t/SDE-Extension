@@ -774,7 +774,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - Multi-viewport audit (built, Revision 3.13)
 - Interaction-state and dark-mode audit (§8.7b) (dark mode built, Revision 3.14; hover and keyboard focus built, Revision 3.15; contrast per state, Revision 3.20; reduced motion, Revision 3.21; forced colors, Revision 3.22)
 - Tier 1 matched-style provenance
-- Interactive keyboard check (Tab walk, traps, obscured focus built, Revision 3.16; per-stop focus ring and listener inspection still to do)
+- Interactive keyboard check (Tab walk, traps, obscured focus built, Revision 3.16; listener inspection, Revision 3.23; per-stop focus ring and activation testing still to do)
 - Guarded activation testing on dev origins only
 
 **Exit:** Chrome and Edge matrix passes; conflict and detach tests pass; no CDP session outlives its feature.
@@ -816,6 +816,15 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.23 (from Revision 3.22)
+1. **Listener inspection (v0.3, §8.6 CDP pass, step 5).** The **Views** tab has a sixth section, "Keys on custom controls". One press finds the own-made controls with a button, link, checkbox or switch role that have a tabindex, and asks the browser which events are listened for on each and on everything above it, up to the window (`DOMDebugger.getEventListeners`). Nothing is clicked, pressed or run. Native controls, controls with no tabindex (the static rule `keyboard/role-not-focusable` already reports them), disabled or unseen ones and ones inside shadow trees are left out; 60 controls at most. Each node is asked once however many controls sit under it, and the page objects the check held are released, also after a failure.
+   - **What is reported** (`analyzers/listeners.ts`, pure). A key listener (keydown, keyup, keypress) on the control passes it. With none on the control but one higher up, it is listed under "To check by hand", because a delegated listener (React attaches every event at its root) may or may not answer this control. With no key listener anywhere, a control with its **own** click or pointer listener is a **likely** warning (WCAG 2.1.1), naming the keys its role needs; one whose only click listener is higher up is listed to check by hand; one that listens for neither is only counted.
+   - **Differences from §8.6 step 5:** it covers link, checkbox and switch as well as button (the same roles as the static rule), and "only click" means a click listener on the element itself: a delegated click alone is not called a fail, since it cannot be told which controls it is for. Doubts stay in this section; they are not fed into the Needs review tab, which comes from the scan.
+   - A listener for keys does not prove the right keys are handled; the section says so. Not part of the score or the saved report. Runs one at a time with the other Views checks.
+   - New messages `cdp/probe-listeners` and `cdp/listeners` with guards (the list is bounded).
+   - Tests: the rules (own, delegated and no listeners, the text per role, the cap), the debugger reads (each node asked once, paths masked, objects released after a failure, the script only looks), message guards, and an e2e on a page with each case (two named, one to check by hand, nothing clicked, the page left unattached).
+   - Still not built from §8.6's CDP pass: the per-stop focus-ring comparison and activation testing.
 
 ### Revision 3.22 (from Revision 3.21)
 1. **Forced-colors check (v0.3, §8.7b).** The **Views** tab has a fifth section, "Forced colors". One press reads what marks the edge of each button and field, asks the browser to show the page with forced colors on (`Emulation.setEmulatedMedia`, `forced-colors: active`, the setting behind Windows High Contrast), reads them again, and puts the setting back (also when a read fails). The script only looks (computed styles); nothing is clicked, focused or changed. It reads buttons, `[role="button"]`, text-like inputs, selects and textareas that can be seen and are not disabled, 80 at most per pass, in page order; links, checkboxes, radios and what is inside shadow trees are not read. Each is kept with where it is (masked like other paths), its tag (with the input type) and what marks its edge: `border`, `outline`, `shadow` (box-shadow only), `fill` (a background color different from what is behind it, or a background image only) or `none`.

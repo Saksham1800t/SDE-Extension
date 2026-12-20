@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>key handlers</title>
+<style>
+  body { margin: 0; padding: 24px; font: 16px/1.5 sans-serif; }
+  main [role], main button { display: inline-block; margin: 8px; padding: 8px 16px; border: 1px solid #2563eb; }
+</style></head>
+<body><main><h1>Key handlers</h1>
+  <!-- Click and keys: fine. -->
+  <div id="ok" role="button" tabindex="0">Both</div>
+  <!-- A click and no key anywhere: named. -->
+  <div id="clickonly" role="button" tabindex="0">Mouse only</div>
+  <!-- The same, written as an attribute: named. -->
+  <span id="inline" role="checkbox" aria-checked="false" tabindex="0" onclick="this.setAttribute('aria-checked', 'true')">Tick</span>
+  <!-- Keys are heard higher up: cannot be told. -->
+  <div id="wrapper"><div id="delegated" role="button" tabindex="0">Delegated</div></div>
+  <!-- Listens for nothing. -->
+  <span id="nothing" role="link" tabindex="0">Silent</span>
+  <!-- Native, and not a tab stop: neither is looked at. -->
+  <button id="native" type="button">Native</button>
+  <div id="skipped" role="button">No tabindex</div>
+</main>
+<script>
+  const on = (id, type) => document.getElementById(id).addEventListener(type, () => {});
+  on('ok', 'click');
+  on('ok', 'keydown');
+  on('clickonly', 'click');
+  on('delegated', 'click');
+  on('wrapper', 'keydown');
+  on('native', 'click');
+  on('skipped', 'click');
+</script>
+</body>
+</html>
