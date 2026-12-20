@@ -179,6 +179,17 @@ describe('forced colors messages', () => {
   });
 });
 
+describe('focus ring in a keyboard stop', () => {
+  const stop = { index: 0, tag: 'a', role: null, label: 'Home', path: 'a:nth-child(1)', tabindex: null, rect: { x: 0, y: 0, width: 10, height: 10 }, hidden: false, offscreen: false, coveredPoints: 0, sampledPoints: 5, inFrame: false };
+  const walk = (s: object) => ({ kind: 'cdp/keyboard', tabId: 1, result: { stops: [s], ended: 'cycle', tabbable: [], modalOpen: false } });
+  it('is optional, and one of two words when present', () => {
+    expect(isWorkerToPanel(walk(stop))).toBe(true);
+    expect(isWorkerToPanel(walk({ ...stop, focusRing: 'shown' }))).toBe(true);
+    expect(isWorkerToPanel(walk({ ...stop, focusRing: 'none' }))).toBe(true);
+    expect(isWorkerToPanel(walk({ ...stop, focusRing: 'maybe' }))).toBe(false);
+  });
+});
+
 describe('look at rest in a state probe', () => {
   const probe = { elementId: 'e', selector: '#a', group: 'g', kind: 'button', disabled: false, changes: { hover: [], 'focus-visible': [], active: [] } };
   it('is optional, and a string of reasonable length when present', () => {

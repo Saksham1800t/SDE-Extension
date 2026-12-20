@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>focus rings</title>
+<style>
+  body { margin: 0; padding: 24px; font: 16px/1.5 sans-serif; background: #fff; color: #111; }
+  main > * { display: inline-block; margin: 8px; padding: 6px 10px; }
+  /* The browser's own ring: fine. */
+  #default { }
+  /* A ring of its own: fine. */
+  #styled { outline: none; }
+  #styled:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+  /* No outline and nothing to take its place. */
+  #bare { outline: none; }
+  /* The ring is drawn on the parent: fine. */
+  .wrap { padding: 4px; }
+  .wrap:focus-within { box-shadow: 0 0 0 3px #2563eb; }
+  #inside { outline: none; }
+  /* The ring is drawn on the element after it: fine. */
+  #before { outline: none; }
+  #before:focus-visible + .dot { background: #2563eb; }
+  .dot { display: inline-block; width: 12px; height: 12px; margin: 0 8px; padding: 0; background: #ddd; border-radius: 50%; }
+  /* A custom control with no ring either. */
+  #custom { outline: none; border: 1px solid #888; cursor: pointer; }
+</style></head>
+<body><main>
+  <h1>Focus rings</h1>
+  <button id="default" type="button">Default</button>
+  <button id="styled" type="button">Styled</button>
+  <button id="bare" type="button">Bare</button>
+  <span class="wrap"><button id="inside" type="button">Inside</button></span>
+  <button id="before" type="button">Before</button><span class="dot"></span>
+  <span id="custom" role="button" tabindex="0">Custom</span>
+</main></body>
+</html>

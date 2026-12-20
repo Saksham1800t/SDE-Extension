@@ -225,7 +225,8 @@ function isKeyStop(v: unknown): boolean {
   return (
     isNum(v.index) && isStr(v.tag) && v.tag.length <= 40 && (v.role === null || (isStr(v.role) && v.role.length <= 40)) && isStr(v.label) && v.label.length <= 200 && isStr(v.path) && v.path.length <= 600 &&
     (v.tabindex === null || isNum(v.tabindex)) && isRecord(r) && isNum(r.x) && isNum(r.y) && isNum(r.width) && isNum(r.height) &&
-    isBool(v.hidden) && isBool(v.offscreen) && isNum(v.coveredPoints) && isNum(v.sampledPoints) && isBool(v.inFrame)
+    isBool(v.hidden) && isBool(v.offscreen) && isNum(v.coveredPoints) && isNum(v.sampledPoints) && isBool(v.inFrame) &&
+    (v.focusRing === undefined || v.focusRing === 'shown' || v.focusRing === 'none')
   );
 }
 

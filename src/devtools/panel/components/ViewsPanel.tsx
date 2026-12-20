@@ -161,7 +161,7 @@ function KeyboardSection({ onRun, busy }: { onRun: () => void; busy: boolean }) 
         <SectionTitle>Keyboard walk</SectionTitle>
         <p className="flex items-start gap-1.5 text-sm text-fg-2">
           <InfoIcon size={14} className="mt-0.5 shrink-0" />
-          <span>Presses Tab through the page, as a person using a keyboard would, and notes where focus goes: whether it gets stuck, ends up under a fixed bar or out of sight, or skips things. It presses only Tab: nothing is activated or typed. Where focus was and where the page was scrolled are put back. Pages that act on key presses will see the Tab presses.</span>
+          <span>Presses Tab through the page, as a person using a keyboard would, and notes where focus goes: whether it gets stuck, ends up under a fixed bar or out of sight, or skips things, and whether each stop looks any different with focus on it. It presses only Tab: nothing is activated or typed. Where focus was and where the page was scrolled are put back. Pages that act on key presses will see the Tab presses.</span>
         </p>
         <button type="button" className={btnPrimary} disabled={running || busy} onClick={onRun} data-testid="keyboard-run">
           {running ? 'Pressing Tab…' : a ? 'Run again' : 'Walk through with Tab'}
@@ -176,6 +176,7 @@ function KeyboardSection({ onRun, busy }: { onRun: () => void; busy: boolean }) 
         <div className="space-y-2" data-testid="keyboard-results">
           <p className="text-sm" data-testid="keyboard-summary" data-ended={a.summary.ended}>
             {a.summary.stops} tab stop{a.summary.stops === 1 ? '' : 's'} visited; {WALK_END_TEXT[a.summary.ended]}.
+            {a.summary.focusRing.compared > 0 && ` Focus was compared with and without on ${a.summary.focusRing.compared}: ${a.summary.focusRing.missing} show nothing.`}
           </p>
           {a.findings.length === 0 ? (
             <p className="text-xs text-fg-2">Nothing stood out.</p>
@@ -194,7 +195,7 @@ function KeyboardSection({ onRun, busy }: { onRun: () => void; busy: boolean }) 
               ))}
             </ul>
           )}
-          <p className="text-xs text-fg-2">Whether the focus ring shows is checked under “Hover and keyboard focus” above. These are not part of the score.</p>
+          <p className="text-xs text-fg-2">The focus ring is also checked for the grouped buttons, inputs and selects under “Hover and keyboard focus” above. These are not part of the score.</p>
         </div>
       )}
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOCUS_EXPRESSION, TABBABLE_EXPRESSION, walkKeyboard } from '../../src/background/cdp-keyboard';
+import { ACTIVE_EXPRESSION, BLUR_ACTIVE_EXPRESSION, FOCUS_EXPRESSION, TABBABLE_EXPRESSION, UNFOCUSED_FUNCTION, walkKeyboard } from '../../src/background/cdp-keyboard';
 import type { Send } from '../../src/background/cdp-states';
 import { analyzeWalk, stopName } from '../../src/analyzers/keyboard-walk';
 import { MAX_WALK_STOPS, type KeyboardWalk, type KeyStop } from '../../src/types/keyboard';
@@ -15,7 +15,7 @@ const walk = (o: Partial<KeyboardWalk> = {}): KeyboardWalk => ({ stops: [], ende
 type Step = Omit<KeyStop, 'index'> | null;
 
 /** `order` is where focus is after the 1st, 2nd, ... Tab. Past its end, focus stays where it was. */
-function fakePage(order: Step[], opts: { tabbable?: string[]; modalOpen?: boolean; failOn?: string; noNode?: boolean } = {}) {
+function fakePage(order: Step[], opts: { tabbable?: string[]; modalOpen?: boolean; failOn?: string; noNode?: boolean; unfocused?: Record<string, { path: string; look: string } | 'throw'> } = {}) {
   const log: string[] = [];
   let presses = 0;
   const send: Send = async (method, params = {}) => {
@@ -29,9 +29,18 @@ function fakePage(order: Step[], opts: { tabbable?: string[]; modalOpen?: boolea
       const e = params.expression;
       if (e === FOCUS_EXPRESSION) return { result: { value: order[Math.min(presses, order.length) - 1] } };
       if (e === TABBABLE_EXPRESSION) return { result: { value: { tabbable: opts.tabbable ?? [], modalOpen: opts.modalOpen ?? false } } };
+      if (e === ACTIVE_EXPRESSION) {
+        const at = order[Math.min(presses, order.length) - 1];
+        return { result: at && opts.unfocused ? { objectId: `h:${at.path}`, subtype: 'node' } : {} };
+      }
       if (e === 'document.activeElement') return { result: opts.noNode ? { subtype: 'null' } : { objectId: 'obj-1', subtype: 'node' } };
       if (e === '({ x: window.scrollX, y: window.scrollY })') return { result: { value: { x: 0, y: 30 } } };
       return { result: {} };
+    }
+    if (method === 'Runtime.callFunctionOn' && params.functionDeclaration === UNFOCUSED_FUNCTION) {
+      const answer = opts.unfocused?.[String(params.objectId).slice(2)];
+      if (answer === 'throw') throw new Error('gone');
+      return { result: { value: answer } };
     }
     return {};
   };
@@ -118,9 +127,50 @@ describe('pressing Tab through a page', () => {
   });
 
   it('reads the page with scripts that only look: no assignments to the page, no clicks, no typing', () => {
-    for (const expression of [FOCUS_EXPRESSION, TABBABLE_EXPRESSION]) {
+    for (const expression of [FOCUS_EXPRESSION, TABBABLE_EXPRESSION, ACTIVE_EXPRESSION, UNFOCUSED_FUNCTION]) {
       expect(expression).not.toMatch(/\.click\(|\.focus\(|\.value\s*=|dispatchEvent|innerHTML|\.submit\(|\.value\b/);
     }
+  });
+});
+
+describe('comparing each stop with and without focus', () => {
+  const withLook = (path: string, look: string) => raw(path, { look } as Partial<Omit<KeyStop, 'index'>>);
+
+  it('says a ring is shown when the element looks different once focus is taken off, and none when it looks the same', async () => {
+    const p = fakePage([withLook('a', 'ring'), withLook('b', 'plain'), withLook('a', 'ring')], {
+      unfocused: { a: { path: 'a', look: 'no ring' }, b: { path: 'b', look: 'plain' } },
+    });
+    const w = await walkKeyboard(p.send);
+    expect(w.stops.map((s) => [s.path, s.focusRing])).toEqual([['a', 'shown'], ['b', 'none']]);
+    expect(w.stops.every((s) => !('look' in s))).toBe(true); // the look is for comparing only
+    const blur = p.log.indexOf(`eval ${BLUR_ACTIVE_EXPRESSION.slice(0, 24)}`);
+    expect(blur).toBeGreaterThan(-1);
+    expect(blur).toBeLessThan(p.log.indexOf('Runtime.callFunctionOn')); // focus comes off before anything is read without it
+  });
+
+  it('takes focus off before reading, and puts focus back afterwards', async () => {
+    const p = fakePage([withLook('a', 'x'), withLook('b', 'y'), withLook('a', 'x')], { unfocused: { a: { path: 'a', look: 'z' }, b: { path: 'b', look: 'z' } } });
+    await walkKeyboard(p.send);
+    const calls = p.log.filter((l) => l === 'Runtime.callFunctionOn');
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    expect(p.log.at(-1)).toBe('Emulation.setFocusEmulationEnabled');
+    expect(p.log).toContain('Runtime.releaseObjectGroup');
+    expect(BLUR_ACTIVE_EXPRESSION).toContain('.blur()');
+  });
+
+  it('does not compare a stop that cannot be seen, is in a frame, or whose element changed under it', async () => {
+    const unfocused = { h: { path: 'h', look: 'z' }, f: { path: 'f', look: 'z' }, m: { path: 'other', look: 'z' } };
+    const p = fakePage([withLook('h', 'x'), { ...withLook('f', 'x'), inFrame: true }, { ...withLook('hid', 'x'), hidden: true }, withLook('m', 'x'), withLook('h', 'x')], { unfocused });
+    const w = await walkKeyboard(p.send);
+    expect(w.stops.map((s) => s.focusRing)).toEqual(['shown', undefined, undefined, undefined]);
+  });
+
+  it('carries on when the page will not say, and without a look nothing is compared', async () => {
+    const p = fakePage([withLook('a', 'x'), withLook('b', 'y'), withLook('a', 'x')], { unfocused: { a: 'throw', b: { path: 'b', look: 'y' } } });
+    const w = await walkKeyboard(p.send);
+    expect(w.stops.map((s) => s.focusRing)).toEqual([undefined, 'none']);
+    const bare = await walkKeyboard(fakePage([raw('a'), raw('b'), raw('a')], { unfocused: { a: { path: 'a', look: 'z' } } }).send);
+    expect(bare.stops.map((s) => s.focusRing)).toEqual([undefined, undefined]);
   });
 });
 
@@ -161,7 +211,7 @@ describe('findings', () => {
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({ kind: 'not-reached', severity: 'info', confidence: 'heuristic', path: 'b', more: 1 });
     expect(findings[0]!.title).toContain('2 elements');
-    expect(summary).toEqual({ stops: 2, ended: 'cycle', tabbable: 4, notReached: 2 });
+    expect(summary).toEqual({ stops: 2, ended: 'cycle', tabbable: 4, notReached: 2, focusRing: { compared: 0, missing: 0 } });
   });
 
   it('does not list what was not reached when the walk was cut short or a dialog is open', () => {
@@ -169,6 +219,24 @@ describe('findings', () => {
     expect(analyzeWalk(walk({ ...base, ended: 'limit' })).findings).toEqual([]);
     expect(analyzeWalk(walk({ ...base, ended: 'stuck' })).findings.filter((f) => f.kind === 'not-reached')).toEqual([]);
     expect(analyzeWalk(walk({ ...base, modalOpen: true })).findings).toEqual([]);
+  });
+
+  it('reports a stop that looks the same with focus on it, as likely, and counts the ones compared', () => {
+    const stops = [stop('a', 0, { focusRing: 'shown' }), stop('b', 1, { focusRing: 'none', label: 'Close' }), stop('c', 2)];
+    const { findings, summary } = analyzeWalk(walk({ stops, tabbable: ['a', 'b', 'c'] }));
+    expect(findings.map((f) => [f.kind, f.path])).toEqual([['no-focus-ring', 'b']]);
+    expect(findings[0]).toMatchObject({ severity: 'warning', confidence: 'likely' });
+    expect(findings[0]!.title).toContain('Close');
+    expect(summary.focusRing).toEqual({ compared: 2, missing: 1 });
+  });
+
+  it('does not report a missing ring on what cannot be seen or is in a frame, and names at most ten', () => {
+    const odd = [stop('h', 0, { focusRing: 'none', hidden: true }), stop('o', 1, { focusRing: 'none', offscreen: true }), stop('f', 2, { focusRing: 'none', inFrame: true })];
+    expect(analyzeWalk(walk({ stops: odd })).findings.filter((f) => f.kind === 'no-focus-ring')).toEqual([]);
+    const many = Array.from({ length: 14 }, (_, i) => stop(`e${i}`, i, { focusRing: 'none' }));
+    const a = analyzeWalk(walk({ stops: many, tabbable: many.map((s) => s.path) }));
+    expect(a.findings.filter((f) => f.kind === 'no-focus-ring')).toHaveLength(10);
+    expect(a.summary.focusRing).toEqual({ compared: 14, missing: 14 });
   });
 
   it('has nothing to say about a healthy page', () => {

@@ -2,7 +2,7 @@
 // score for the same reason as the interaction-state check: it comes from a run the person starts, not from the scan.
 import type { KeyboardWalk, KeyStop, WalkEnd } from '../types/keyboard';
 
-export type WalkFindingKind = 'keyboard-trap' | 'focus-obscured' | 'focus-hidden' | 'not-reached';
+export type WalkFindingKind = 'keyboard-trap' | 'focus-obscured' | 'focus-hidden' | 'not-reached' | 'no-focus-ring';
 
 export interface WalkFinding {
   id: string;
@@ -23,6 +23,8 @@ export interface WalkSummary {
   ended: WalkEnd;
   tabbable: number;
   notReached: number;
+  /** Stops whose look with and without focus could be compared, and how many of those show nothing. */
+  focusRing: { compared: number; missing: number };
 }
 
 export interface WalkAnalysis {
@@ -31,6 +33,8 @@ export interface WalkAnalysis {
 }
 
 const MAX_EXAMPLES = 5;
+/** Names this many stops with no focus ring; the summary counts all of them. */
+const MAX_RING_FINDINGS = 10;
 
 /** How a stop is named to a person: its label when it has one, else what it is. */
 export const stopName = (s: Pick<KeyStop, 'tag' | 'role' | 'label'>): string => (s.label ? `${s.role ?? s.tag} “${s.label}”` : (s.role ?? s.tag));
@@ -72,6 +76,19 @@ export function analyzeWalk(walk: KeyboardWalk): WalkAnalysis {
     }
   }
 
+  const seen = (s: KeyStop) => !s.inFrame && !s.hidden && !s.offscreen;
+  const compared = walk.stops.filter((s) => s.focusRing !== undefined && seen(s));
+  const bare = compared.filter((s) => s.focusRing === 'none');
+  for (const s of bare.slice(0, MAX_RING_FINDINGS)) {
+    findings.push({
+      id: `no-focus-ring::${s.path}`, kind: 'no-focus-ring', severity: 'warning', confidence: 'likely',
+      title: `${stopName(s)} shows nothing when it has keyboard focus`,
+      explanation: 'Compared with the same element without focus, nothing about it, its parts, its parent, its first children or the element after it looks different: no outline, ring, shadow, border or color change. A person using the keyboard cannot tell where they are (WCAG 2.4.7 Focus Visible). If focus is shown on something farther away, this can be ignored.',
+      fix: 'Add a :focus-visible style, for example outline: 2px solid currentColor; outline-offset: 2px. Do not remove the outline without putting something in its place.',
+      path: s.path, label: s.label, ...base,
+    });
+  }
+
   const visited = new Set(walk.stops.map((s) => s.path));
   const missed = walk.tabbable.filter((p) => !visited.has(p));
   const complete = walk.ended === 'cycle' || walk.ended === 'left-page';
@@ -87,7 +104,7 @@ export function analyzeWalk(walk: KeyboardWalk): WalkAnalysis {
 
   return {
     findings,
-    summary: { stops: walk.stops.length, ended: walk.ended, tabbable: walk.tabbable.length, notReached: complete && !walk.modalOpen ? missed.length : 0 },
+    summary: { stops: walk.stops.length, ended: walk.ended, tabbable: walk.tabbable.length, notReached: complete && !walk.modalOpen ? missed.length : 0, focusRing: { compared: compared.length, missing: bare.length } },
   };
 }
 

@@ -774,7 +774,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - Multi-viewport audit (built, Revision 3.13)
 - Interaction-state and dark-mode audit (§8.7b) (dark mode built, Revision 3.14; hover and keyboard focus built, Revision 3.15; contrast per state, Revision 3.20; reduced motion, Revision 3.21; forced colors, Revision 3.22; disabled controls, Revision 3.24)
 - Tier 1 matched-style provenance
-- Interactive keyboard check (Tab walk, traps, obscured focus built, Revision 3.16; listener inspection, Revision 3.23; per-stop focus ring and activation testing still to do)
+- Interactive keyboard check (Tab walk, traps, obscured focus built, Revision 3.16; listener inspection, Revision 3.23; per-stop focus ring, Revision 3.25; activation testing still to do)
 - Guarded activation testing on dev origins only
 
 **Exit:** Chrome and Edge matrix passes; conflict and detach tests pass; no CDP session outlives its feature.
@@ -816,6 +816,14 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.25 (from Revision 3.24)
+1. **Focus ring at every stop of the keyboard walk (v0.3, §8.6 CDP pass, step 2).** The walk already pressed Tab and read where focus went; it now also says, for each stop it could see, whether the element looks any different with focus on it. While the stop has focus, the same script that reads its position also reads a "look": twenty computed properties (outline, shadow, border colors and widths, background, color, text decoration, opacity, transform, filter) of the element, its `::before` and `::after`, its parent, its first three children and the element after it, joined into one string that is only ever compared. The element is kept as an object in the page (`Runtime.evaluate` into an object group, released in the `finally`). When the walk is over, focus is taken off (one frame is waited) and each kept element is read again by a function that also returns its position; a stop is compared only when the position matches. Same look: `none`. Different: `shown`.
+   - **Why the neighbours.** A ring is often drawn on the parent (`:focus-within`), a child, a pseudo-element or the next sibling (`input:focus + label`); looking at the element alone would call those missing. A ring drawn farther away is still missed, so the text says that if focus is shown elsewhere the finding can be ignored.
+   - **What is reported** (`analyzers/keyboard-walk.ts`): a **likely** warning (`no-focus-ring`, WCAG 2.4.7) for each stop that shows nothing, ten at most; stops that are hidden, outside the window or frames are not judged. The summary says how many were compared and how many show nothing. It overlaps with "no focus indicator" in the Hover and keyboard focus section, which only covers grouped buttons, inputs and selects and forces the state instead of really tabbing; the two can name the same element.
+   - **Not read or changed beyond the walk:** nothing is activated; the extra reads are computed styles. Focus is blurred once at the end, and the existing `finally` puts focus back as before. A comparison that cannot be made (the element went, the page throws) leaves that stop uncompared; it never fails the walk. `focusRing` is optional in the message, so older results and frames are valid.
+   - Tests: the reads (shown, none, hidden, in a frame, an element that changed under it, a throw, no look), focus taken off before anything is read without it, the scripts only look, the rules (a ring missing, the cap, hidden stops), the guard, and an e2e on a page with a default ring, a styled ring, a ring on the parent, a ring on the next element and two controls with none (the last two are named).
+   - Still not built from §8.6: activation testing, which stays off by default and needs the dev-origin guard.
 
 ### Revision 3.24 (from Revision 3.23)
 1. **Disabled controls (v0.3, §8.7b, the `:disabled`-styled variant).** The "Hover and keyboard focus" check now also looks at disabled elements. §8.7b said to force a `:disabled` state with `CSS.forcePseudoState`, but that call only supports `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:hover`, `:target` and `:visited`, so the disabled variant is judged from the disabled controls the page already has: the scan already puts them in their component groups, and the probe already read them (and always marked them disabled).

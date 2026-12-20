@@ -23,6 +23,11 @@ export interface KeyStop {
   sampledPoints: number;
   /** A frame: focus went into it, and what happens inside cannot be seen from here. */
   inFrame: boolean;
+  /**
+   * Whether anything about the element, its parts, its parent, its first children or its next neighbour looks different with focus than
+   * without. Absent when it could not be compared (hidden, off screen, in a frame, or the page would not say).
+   */
+  focusRing?: 'shown' | 'none';
 }
 
 /** cycle: focus came back to the first stop. left-page: focus went out of the page and did not come back in. stuck: Tab no longer moved it. limit: stopped at the cap. */

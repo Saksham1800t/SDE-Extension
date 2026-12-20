@@ -18,9 +18,30 @@ export const PATH_FN = `const pathOf = (el) => {
     return parts.join(' > ').slice(-400);
   };`;
 
+/**
+ * How an element looks in the ways a focus indicator shows: its own outline, shadow, borders, colors and the like, those of its ::before and
+ * ::after, of its parent, of its first three children and of the element after it (a ring is sometimes drawn on one of those). The text is
+ * only compared, never shown.
+ */
+export const LOOK_FN = `const LOOK_PROPS = ['outline-style', 'outline-width', 'outline-color', 'outline-offset', 'box-shadow', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width', 'background-color', 'background-image', 'color', 'text-decoration-line', 'opacity', 'transform', 'filter'];
+  const part = (n, pseudo) => {
+    const cs = getComputedStyle(n, pseudo);
+    const drawn = cs.getPropertyValue('outline-style') !== 'none' && cs.getPropertyValue('outline-style') !== 'hidden';
+    return LOOK_PROPS.map((p) => (!drawn && p.startsWith('outline-') && p !== 'outline-style' ? '' : cs.getPropertyValue(p))).join('|');
+  };
+  const lookOf = (el) => {
+    const parts = [part(el), part(el, '::before'), part(el, '::after')];
+    if (el.parentElement) parts.push(part(el.parentElement));
+    let n = 0;
+    for (const c of el.children) { if (n++ >= 3) break; parts.push(part(c)); }
+    if (el.nextElementSibling) parts.push(part(el.nextElementSibling));
+    return parts.join('||');
+  };`;
+
 /** Where focus is now, once the page has had a frame to react. Null when it is on the page itself (or outside it). */
 export const FOCUS_EXPRESSION = `(async () => {
   ${PATH_FN}
+  ${LOOK_FN}
   await new Promise((r) => requestAnimationFrame(() => r(undefined)));
   let a = document.activeElement;
   while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
@@ -50,6 +71,7 @@ export const FOCUS_EXPRESSION = `(async () => {
     tag: a.localName, role: a.getAttribute('role'), label, path: pathOf(a), tabindex: Number.isFinite(t) ? t : null,
     rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
     hidden, offscreen, coveredPoints: covered, sampledPoints: sampled, inFrame: a.localName === 'iframe' || a.localName === 'frame',
+    look: lookOf(a),
   };
 })()`;
 
@@ -70,11 +92,35 @@ export const TABBABLE_EXPRESSION = `(() => {
   return { tabbable: out, modalOpen: !!document.querySelector('dialog[open], [aria-modal="true"]') };
 })()`;
 
+/** The element that has focus, even inside shadow trees, as an object in the page. */
+export const ACTIVE_EXPRESSION = `(() => {
+  let a = document.activeElement;
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+  return a;
+})()`;
+
+/** Takes focus off whatever has it, and waits a frame so the page shows the look without it. */
+export const BLUR_ACTIVE_EXPRESSION = `(async () => {
+  let a = document.activeElement;
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+  if (a && a.blur) a.blur();
+  await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+})()`;
+
+/** Run on an element that no longer has focus: where it is and how it looks. */
+export const UNFOCUSED_FUNCTION = `function () {
+  ${PATH_FN}
+  ${LOOK_FN}
+  return { path: pathOf(this), look: lookOf(this) };
+}`;
+
+const GROUP = 'sde-focus-ring';
+
 /** Remembers where focus and the scroll position were, as objects in the page, so they can be put back. */
 const REMEMBER_EXPRESSION = 'document.activeElement';
 const SCROLL_EXPRESSION = '({ x: window.scrollX, y: window.scrollY })';
 
-type Raw = Omit<KeyStop, 'index'>;
+type Raw = Omit<KeyStop, 'index' | 'focusRing'> & { look?: string };
 
 const asRecord = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
 
@@ -95,6 +141,50 @@ async function focusNow(send: Send): Promise<Raw | null> {
   return r.value === null || r.value === undefined ? null : (r.value as Raw);
 }
 
+/** The look of an element is only for comparing: it is not kept. */
+function withoutLook(r: Raw): Omit<Raw, 'look'> {
+  const rest = { ...r };
+  delete rest.look;
+  return rest;
+}
+
+/** The element that has focus as an object in the page, or null. */
+async function activeHandle(send: Send): Promise<string | null> {
+  try {
+    const r = asRecord(asRecord(await send('Runtime.evaluate', { expression: ACTIVE_EXPRESSION, returnByValue: false, objectGroup: GROUP })).result);
+    return r.subtype === 'node' && typeof r.objectId === 'string' ? r.objectId : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * With every stop read while it had focus, takes focus away and reads each element again. A difference anywhere in what a ring can be
+ * drawn on means focus is shown. Whatever cannot be read is left out: the check never fails the walk.
+ */
+async function compareRings(send: Send, raws: readonly Raw[], handles: readonly (string | null)[]): Promise<('shown' | 'none' | undefined)[]> {
+  const out: ('shown' | 'none' | undefined)[] = raws.map(() => undefined);
+  if (!handles.some((h) => h !== null)) return out;
+  try {
+    await send('Runtime.evaluate', { expression: BLUR_ACTIVE_EXPRESSION, awaitPromise: true, returnByValue: true });
+  } catch {
+    return out;
+  }
+  for (let i = 0; i < raws.length; i++) {
+    const objectId = handles[i];
+    const focused = raws[i]!.look;
+    if (!objectId || typeof focused !== 'string') continue;
+    try {
+      const value = asRecord(asRecord(await send('Runtime.callFunctionOn', { objectId, functionDeclaration: UNFOCUSED_FUNCTION, returnByValue: true })).result).value;
+      const now = asRecord(value);
+      if (now.path === raws[i]!.path && typeof now.look === 'string') out[i] = now.look === focused ? 'none' : 'shown';
+    } catch {
+      // the element went away, or the page would not say: nothing is concluded about it
+    }
+  }
+  return out;
+}
+
 /** Presses Tab until focus has been all the way round, stops moving, leaves the page for good or the cap is reached. */
 export async function walkKeyboard(send: Send): Promise<KeyboardWalk> {
   await send('Emulation.setFocusEmulationEnabled', { enabled: true }); // the page counts as focused even when the window is not
@@ -105,6 +195,7 @@ export async function walkKeyboard(send: Send): Promise<KeyboardWalk> {
     const tabbable = Array.isArray(reach.tabbable) ? (reach.tabbable as string[]) : [];
 
     const raws: Raw[] = [];
+    const handles: (string | null)[] = [];
     let ended: WalkEnd = 'limit';
     let unmoved = 0;
     let leftOnce = false;
@@ -141,11 +232,14 @@ export async function walkKeyboard(send: Send): Promise<KeyboardWalk> {
         break;
       }
       raws.push(now);
+      handles.push(!now.hidden && !now.offscreen && !now.inFrame && typeof now.look === 'string' ? await activeHandle(send) : null);
     }
-    const stops: KeyStop[] = raws.map((r, index) => ({ ...r, index, label: redactText(r.label), path: redactSelector(r.path) }));
+    const rings = await compareRings(send, raws, handles);
+    const stops: KeyStop[] = raws.map((r, index) => ({ ...withoutLook(r), index, label: redactText(r.label), path: redactSelector(r.path), ...(rings[index] ? { focusRing: rings[index] } : {}) }));
     return { stops, ended, tabbable: tabbable.map(redactSelector), modalOpen: reach.modalOpen === true };
   } finally {
     // Put focus and scroll back, whatever happened.
+    await send('Runtime.releaseObjectGroup', { objectGroup: GROUP }).catch(() => undefined);
     const id = typeof before.objectId === 'string' ? before.objectId : null;
     const x = typeof scroll.x === 'number' ? scroll.x : 0;
     const y = typeof scroll.y === 'number' ? scroll.y : 0;
