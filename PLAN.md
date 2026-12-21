@@ -787,7 +787,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 **Exit:** a round trip from issue to prompt to code change to "Verified fixed" works on the Vite + React fixture app.
 
 ### v0.5 — Baselines, regression & reporting
-- Named baselines (per URL pattern and viewport) (built, Revision 3.11; rename and edit the pattern, Revision 3.19; screen size, Revision 3.28)
+- Named baselines (per URL pattern and viewport) (built, Revision 3.11; rename and edit the pattern, Revision 3.19; screen size, Revision 3.28; save to a file and import, Revision 3.29)
 - Regression diff keyed by `dedupeKey`: new, resolved, and changed confidence or severity; cluster drift; category deltas (built, Revision 3.11)
 - Redacted exports as Markdown, JSON (`schemaVersion`), and self-contained HTML (built, Revision 3.12; the comparison with a baseline too, Revision 3.18)
 - **Stretch:** a Next.js integration, if not covered in v0.4
@@ -816,6 +816,16 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.29 (from Revision 3.28)
+1. **Baselines as files (v0.5, the JSON import).** Revisions 3.12 and later list "a JSON import" as not built. It is built as moving a baseline between browsers: the Baseline tab has a "Download" button beside the picker and an "Import a baseline file" control. A JSON **report** export is not accepted as a baseline, because it carries no `dedupeKey` and so could not be matched against a later scan; the refusal says so and points to Download.
+   - **The file** (`devtools/panel/utils/baseline-file.ts`, pure): `{ format: 'sde-deslop-baseline', formatVersion: 1, exportedAt, baseline }`, where `baseline` is exactly the stored shape (no selectors, element ids or page text). Every string, the keys included, passes through the redactor again on the way out; ordinary keys (rule, group id, style value) are unchanged by it, so matching still works. It holds the page address, which the button's tooltip says, since that is what decides where it applies.
+   - **Reading is strict.** At most 2 MB; a byte-order mark is allowed; a newer `formatVersion` is refused with a request to update. The baseline goes through the storage sanitizer, and the file is refused **whole** if anything in it was dropped (a finding silently lost would later read as a new one), if the score is outside 0 to 100, or if the pattern is not an `http`, `https` or `file` address with something besides wildcards.
+   - **Adding** (`BaselineStore.add`): a baseline with an id that is already saved is left as it is (its name and pages here win); when 20 are saved the import is refused rather than dropping the oldest, which only saving a scan does. The date and `schemaVersion` from the file are kept, so the recalibration notice still applies.
+   - **A baseline made elsewhere** (another page, origin or screen size) would be saved but listed nowhere the person is looking. The import says which pages and size it applies to and offers "Use it for this page" (sets the pattern to this page and the size to this one, leaving "any size" as it is) or "Remove it". So a baseline taken on staging can be compared on a local dev server.
+   - The picker now takes its own line, with Download, Edit and Delete under it; at side-panel width three buttons left the label unreadable.
+   - Tests: the round trip, redaction, refusals (not JSON, not a baseline, a report export, a newer version, too large, damaged in eleven ways), extra fields dropped, the store's add (saved, already saved, full), and an e2e that downloads, deletes, imports, imports again, offers a report, and imports on another page and moves it there.
+   - Still not built for v0.5: the Next.js stretch.
 
 ### Revision 3.28 (from Revision 3.27)
 1. **Change the screen size a baseline applies to (v0.5).** The baseline's edit form has a "Screen size" choice: only the size of the page being looked at, or any size. A baseline was tied to the screen size class it was saved at (mobile, tablet, desktop or custom); widening it to "any" lets one saved summary be compared at every size, and the picker marks such a baseline "any size".

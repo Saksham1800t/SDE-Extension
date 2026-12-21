@@ -172,3 +172,52 @@ test('a baseline can be widened to every screen size, and is then found at anoth
   await expect(panel.getByTestId('baseline-diff')).toBeVisible();
   await panel.getByTestId('baseline-delete').click();
 });
+
+test('a baseline can be saved as a file and imported again, and one made for another page can be moved here', async ({ context, extensionId, serviceWorker, siteOrigin }) => {
+  test.setTimeout(120_000);
+  const { site, tabId } = await openSite(context, serviceWorker, `${siteOrigin}/layout-ok.html`, { width: 900, height: 700 });
+  const panel = await openPanel(context, extensionId, tabId, siteOrigin);
+  await scanViaUi(panel);
+  await openTab(panel, /^baseline/i);
+  await panel.getByTestId('baseline-name').fill('shared');
+  await panel.getByTestId('baseline-save').click();
+
+  const pending = panel.waitForEvent('download');
+  await panel.getByTestId('baseline-download').click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toMatch(/^sde-deslop-baseline-\d{4}-\d{2}-\d{2}\.json$/);
+  const text = readFileSync((await download.path())!, 'utf8');
+  expect(JSON.parse(text)).toMatchObject({ format: 'sde-deslop-baseline', formatVersion: 1, baseline: { name: 'shared' } });
+  expect(text).not.toMatch(/selector|elementIds/);
+
+  const load = (name: string, body: string) => panel.getByTestId('baseline-import').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(body) });
+  const result = panel.getByTestId('baseline-import-result');
+
+  await panel.getByTestId('baseline-delete').click();
+  await expect(panel.getByTestId('baseline-none')).toBeVisible();
+  await load('baseline.json', text);
+  await expect(result).toContainText('Imported “shared”');
+  await expect(panel.getByTestId('baseline-select')).toContainText('shared');
+  await expect(panel.getByTestId('baseline-verdict')).toContainText('No changes');
+
+  await load('baseline.json', text);
+  await expect(result).toContainText('already saved');
+  await expect(panel.getByTestId('baseline-select').locator('option')).toHaveCount(1);
+
+  await load('report.json', JSON.stringify({ format: 'sde-deslop-report' }));
+  await expect(result).toContainText('exported report');
+
+  // On another page the imported baseline is not listed until it is moved there.
+  await panel.getByTestId('baseline-delete').click();
+  await site.goto(`${siteOrigin}/scan.html`);
+  await rescanAndWait(panel);
+  await openTab(panel, /^baseline/i);
+  await load('baseline.json', text);
+  await expect(result).toContainText('not listed for this page');
+  await expect(panel.getByTestId('baseline-none')).toBeVisible();
+  await panel.getByTestId('baseline-import-here').click();
+  await expect(result).toContainText('now applies to this page');
+  await expect(panel.getByTestId('baseline-select')).toContainText('shared');
+  await expect(panel.getByTestId('baseline-diff')).toBeVisible();
+  await panel.getByTestId('baseline-delete').click();
+});

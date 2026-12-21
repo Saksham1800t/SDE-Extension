@@ -1,9 +1,11 @@
 import { useState, useSyncExternalStore } from 'react';
-import { baselinesFor, diffIsEmpty, diffReport, type RegressionDiff } from '../../../analyzers/baseline';
+import { baselinesFor, diffIsEmpty, diffReport, MAX_BASELINES, pageKey, type RegressionDiff } from '../../../analyzers/baseline';
 import type { AuditReport } from '../../../types/audit';
 import type { Baseline } from '../../../types/baseline';
 import { baselineStore } from '../stores/baseline-store';
+import { baselineFileName, MAX_BASELINE_FILE_BYTES, readBaselineFile, toBaselineFile } from '../utils/baseline-file';
 import { comparisonFileName, renderComparison } from '../utils/comparison-export';
+import { downloadText } from '../utils/download';
 import { ExportControls } from './ExportSection';
 import { btnPrimary, btnSecondary, InfoIcon, SectionTitle } from './ui';
 
@@ -146,6 +148,82 @@ function EditForm({ baseline, pageUrl, viewport, onDone }: { baseline: Baseline;
   );
 }
 
+interface Imported {
+  /** What happened, or why the file was not taken. */
+  text: string;
+  failed: boolean;
+  /** A baseline that is saved but does not apply to this page: offered to be moved here or removed. */
+  elsewhere: string | null;
+}
+
+/** Take in a baseline file saved elsewhere. One made for another page or screen size is not listed here until it is moved. */
+function ImportBaseline({ report, onImported }: { report: AuditReport; onImported: (id: string) => void }) {
+  const [result, setResult] = useState<Imported | null>(null);
+  const failed = (text: string) => setResult({ text, failed: true, elsewhere: null });
+
+  const load = async (file: File | undefined) => {
+    if (!file) return;
+    setResult(null);
+    if (file.size > MAX_BASELINE_FILE_BYTES) return failed('That file is too large to be a baseline.');
+    const read = readBaselineFile(await file.text());
+    if (read.error !== null) return failed(read.error);
+    const outcome = baselineStore.add(read.baseline);
+    if (outcome === 'full') return failed(`${MAX_BASELINES} baselines are already saved, the most that are kept. Delete one first.`);
+    // One that was saved already keeps the name and pages it has here, whatever the file says.
+    const saved = baselineStore.getState().find((b) => b.id === read.baseline.id) ?? read.baseline;
+    const said = outcome === 'added' ? `Imported “${saved.name}”.` : `This baseline is already saved, as “${saved.name}”.`;
+    if (baselinesFor([saved], report).length > 0) {
+      onImported(saved.id);
+      setResult({ text: said, failed: false, elsewhere: null });
+    } else {
+      const size = saved.viewportLabel === 'any' ? 'any screen size' : `${saved.viewportLabel} screens`;
+      setResult({ text: `${said} It applies to ${saved.urlPattern} at ${size}, so it is not listed for this page.`, failed: false, elsewhere: saved.id });
+    }
+  };
+
+  const moveHere = (id: string) => {
+    const current = baselineStore.getState().find((b) => b.id === id);
+    if (!current) return failed('That baseline is no longer saved.');
+    const viewportLabel = current.viewportLabel === 'any' ? 'any' : report.viewport.label;
+    const problem = baselineStore.update(id, { urlPattern: pageKey(report.url), viewportLabel }, report.url, report.viewport.label);
+    if (problem) return failed(problem);
+    onImported(id);
+    setResult({ text: `“${current.name}” now applies to this page.`, failed: false, elsewhere: null });
+  };
+
+  return (
+    <div className="space-y-2">
+      <label className={`${btnSecondary} cursor-pointer`}>
+        Import a baseline file
+        <input type="file" accept=".json,application/json" className="sr-only" data-testid="baseline-import" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
+      </label>
+      {result && (
+        <p role={result.failed ? 'alert' : 'status'} className={`break-words text-sm ${result.failed ? 'text-err' : 'text-fg-2'}`} data-testid="baseline-import-result">
+          {result.text}
+        </p>
+      )}
+      {result?.elsewhere && (
+        <div className="flex gap-2">
+          <button type="button" className={btnPrimary} onClick={() => moveHere(result.elsewhere!)} data-testid="baseline-import-here">
+            Use it for this page
+          </button>
+          <button
+            type="button"
+            className={btnSecondary}
+            onClick={() => {
+              baselineStore.remove(result.elsewhere!);
+              setResult(null);
+            }}
+            data-testid="baseline-import-remove"
+          >
+            Remove it
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Save the finished scan as a named baseline, and see what changed against one saved earlier for the same page and screen size. */
 export function BaselinePanel({ report, complete }: Props) {
   const all = useSyncExternalStore(baselineStore.subscribe, baselineStore.getState);
@@ -187,12 +265,18 @@ export function BaselinePanel({ report, complete }: Props) {
       </div>
 
       <div className="space-y-2">
+        <SectionTitle>From a file</SectionTitle>
+        <p className="text-sm text-fg-2">A baseline saved with “Download” below, here or in another browser. The file is read in this browser; nothing is sent.</p>
+        <ImportBaseline report={report} onImported={setPicked} />
+      </div>
+
+      <div className="space-y-2">
         <SectionTitle>Compare</SectionTitle>
         {!selected ? (
           <p className="text-sm text-fg-2" data-testid="baseline-none">No baseline saved for this page at this screen size yet.</p>
         ) : (
           <>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 value={selected.id}
                 onChange={(e) => {
@@ -200,7 +284,7 @@ export function BaselinePanel({ report, complete }: Props) {
                   setEditing(false);
                 }}
                 aria-label="Baseline to compare with"
-                className="min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-2 py-1.5 text-sm"
+                className="w-full min-w-0 rounded-md border border-line-strong bg-surface px-2 py-1.5 text-sm"
                 data-testid="baseline-select"
               >
                 {matching.map((b) => (
@@ -209,6 +293,15 @@ export function BaselinePanel({ report, complete }: Props) {
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                className={btnSecondary}
+                onClick={() => downloadText(toBaselineFile(selected, Date.now()), baselineFileName(Date.now()), 'application/json')}
+                title="Save this baseline as a file, to import in another browser. It holds the page address, the score and the findings; no selectors or page text."
+                data-testid="baseline-download"
+              >
+                Download
+              </button>
               <button type="button" className={btnSecondary} onClick={() => setEditing((e) => !e)} data-testid="baseline-edit">
                 Edit
               </button>
