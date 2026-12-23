@@ -817,6 +817,10 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 
 ## 16. Changes
 
+### Revision 3.31 (from Revision 3.30)
+1. **The spacing rule accepts the half step of an 8px grid.** The false positive recorded in Revision 3.30 is fixed: on a page whose grid is 8px, `spacing/off-grid-value` no longer reports 4px (within 0.5px), the usual gap between a label and its input. Only that one value is accepted. 12px and 20px on an 8px grid are still reported (the corpus has a 20px case judged a true positive), as are 3px and 5px, and a 6px grid gets no half step. How the grid itself is detected is unchanged.
+   - Tests: the half step accepted, the other values and near misses still reported, and the 6px grid. The `admin-console` label for the old false positive is removed.
+
 ### Revision 3.30 (from Revision 3.29)
 1. **Eval corpus at 30 sites (v0.2 exit).** Ten synthetic pages were added, each with its expected defects written down before the first run: `restaurant-menu` (font families, tight line height), `admin-console` (a rare corner radius, a button differing in several properties, a thicker input border), `dark-monitor` (low contrast, a nameless button), `rtl-store` (right-to-left, a missing `alt`), `chat-workspace` (a clickable `div`), `checkout-mobile` (sideways scroll, a shorter input), `media-carousel` (a bolder button, a nameless link, a skipped heading level), and three pages with nothing wrong that try to draw a false positive: `report-table` (a table scrolling on its own, truncated and clamped text, a hidden caption), `button-variants` (primary, secondary, ghost, destructive, disabled and icon buttons) and `hidden-layers` (an off-screen drawer, a closed dialog, a toast, a skip link).
    - The new pages exercise rules the corpus did not: too many font families, tight line height, rare radius, and the multi-property, border-width, height and font-weight outliers. `typography/off-scale-font-size` stays muted by default and is still not measured.

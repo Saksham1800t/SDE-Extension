@@ -1,12 +1,6 @@
 {
   "kind": "synthetic",
-  "verdicts": [
-    {
-      "ruleId": "spacing/off-grid-value",
-      "verdict": "FP",
-      "note": "4px between a label and its input is the usual half step of an 8px system; the arithmetic is right but there is nothing to fix"
-    }
-  ],
+  "verdicts": [],
   "id": "admin-console",
   "stack": "admin panel",
   "viewport": {

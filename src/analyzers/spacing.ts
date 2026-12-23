@@ -15,6 +15,12 @@ export const SPACING_RULES = {
 const MIN_SPACING_PX = 3;
 /** Larger computed values are almost always auto-centering margins or a fixed layout width, not a spacing choice. */
 const MAX_SPACING_PX = 160;
+/**
+ * A grid this coarse is used with a half step for tight gaps (4px on an 8px grid: a label and its input). Only that one value is
+ * accepted: 12px or 20px on the same grid are still reported.
+ */
+const HALF_STEP_MIN_BASE = 8;
+const HALF_STEP_TOLERANCE = 0.5;
 /** An off-grid value must appear on at least this many elements before it is worth reporting. */
 const MIN_ELEMENTS = 2;
 const MAX_ISSUES = 5;
@@ -37,6 +43,7 @@ function offGrid(visible: readonly ElementSnapshot[], discovered: DiscoveredPatt
   for (const e of visible) {
     for (const v of new Set(spacingValues(e))) {
       if (Math.abs(v - Math.round(v / base) * base) <= tol) continue;
+      if (base >= HALF_STEP_MIN_BASE && Math.abs(v - base / 2) <= HALF_STEP_TOLERANCE) continue;
       const list = off.get(v);
       if (list) list.push(e);
       else off.set(v, [e]);

@@ -79,6 +79,25 @@ describe('spacing grid', () => {
     const r = space([...pad('8px 16px', 20), ...pad('12px', 10), ...pad('10px', 1), ...pad('2px', 5), ...many(3, () => el({ styles: { margin: '0px 341.5px' } }))]);
     expect(ids(r)).not.toContain(SPACING_RULES.offGrid);
   });
+  describe('the half step of an 8px grid', () => {
+    const eight = [...pad('8px 16px', 20), ...pad('24px', 10), ...pad('32px', 8)];
+    const offValues = (els: ReturnType<typeof el>[]) => space(els).issues.filter((i) => i.ruleId === SPACING_RULES.offGrid).map((i) => i.currentValue);
+    it('accepts 4px, the gap between a label and its input', () => {
+      expect(discoverPatterns(eight, cfg).spacing.base).toBe(8);
+      expect(offValues([...eight, ...pad('4px', 6)])).toEqual([]);
+    });
+    it('still reports other values between the steps, and near misses of the half step', () => {
+      expect(offValues([...eight, ...pad('12px', 3)])).toEqual(['12px']);
+      expect(offValues([...eight, ...pad('20px', 3)])).toEqual(['20px']);
+      expect(offValues([...eight, ...pad('5px', 3)])).toEqual(['5px']);
+      expect(offValues([...eight, ...pad('3px', 3)])).toEqual(['3px']);
+    });
+    it('gives a 6px grid no half step', () => {
+      const six = [...pad('6px 12px', 20), ...pad('18px', 10), ...pad('30px', 8)];
+      expect(discoverPatterns(six, cfg).spacing.base).toBe(6);
+      expect(offValues([...six, ...pad('3px', 3)])).toEqual(['3px']);
+    });
+  });
   it('has nothing to check when the page follows no grid', () => {
     const r = space([...pad('5px', 3), ...pad('7px', 3), ...pad('11px', 3), ...pad('13px', 3)]);
     expect(r.issues.filter((i) => i.ruleId === SPACING_RULES.offGrid)).toEqual([]);
