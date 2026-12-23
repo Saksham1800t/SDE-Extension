@@ -29,6 +29,12 @@ export interface ScanOptions {
   viewportFirstMinElements?: number;
   /** Read the page's stylesheets to find colors that are plain literals (PLAN §8.2, tier 2). */
   stylesheetIndex?: boolean;
+  /** Read only these elements and what is inside them, instead of the whole document (incremental rescans, PLAN §9.3). */
+  subtrees?: readonly Element[];
+  /** Elements to read on their own, without what is inside them: the ancestors of a changed part. */
+  singles?: readonly Element[];
+  /** Told of each shadow root and same-origin frame document the walk goes into. */
+  onRoot?: (root: Document | ShadowRoot) => void;
 }
 
 /** frameId is assigned by the service worker from sender.frameId; -1 = unassigned. */
@@ -44,6 +50,10 @@ interface PendingRoot {
   hostId: string | null;
   /** The <iframe> whose document this root lives in; null for the frame's own document. */
   documentId: string | null;
+  /** Begin at this element rather than at the top of the root. */
+  start?: Element;
+  /** Read `start` alone. */
+  alone?: boolean;
 }
 
 function toRect(r: DOMRect, dx = 0, dy = 0): Rect {
@@ -188,7 +198,23 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
   const viewportPass = phase === 'viewport';
   const restPass = phase === 'rest' && !session.coversPage;
 
-  const queue: PendingRoot[] = restPass || phase !== 'rest' ? [{ root: doc, context: 'main', hostId: null, documentId: null }] : [];
+  /** Where an element sits: what a walk from the top would have known when it got there. */
+  const placeOf = (el: Element): Omit<PendingRoot, 'start' | 'alone'> => {
+    const root = el.getRootNode() as Document | ShadowRoot;
+    if (root.nodeType !== 9) {
+      const shadow = root as ShadowRoot;
+      const outer = placeOf(shadow.host);
+      return { root: shadow, context: shadow.host.shadowRoot ? 'shadow-open' : 'shadow-closed', hostId: registry.getId(shadow.host), documentId: outer.documentId };
+    }
+    const own = root as Document;
+    const frame = own === doc ? null : (own.defaultView?.frameElement ?? null);
+    if (!frame) return { root: own, context: 'main', hostId: null, documentId: null };
+    const id = registry.getId(frame);
+    return { root: own, context: 'iframe-same-origin', hostId: id, documentId: id };
+  };
+  const queue: PendingRoot[] = opts.subtrees || opts.singles
+    ? [...(opts.singles ?? []).map((el) => ({ ...placeOf(el), start: el, alone: true })), ...(opts.subtrees ?? []).map((el) => ({ ...placeOf(el), start: el }))]
+    : restPass || phase !== 'rest' ? [{ root: doc, context: 'main', hostId: null, documentId: null }] : [];
   let buffer: ElementSnapshot[] = [];
   let visited = 0;
   let closedShadowRootsScanned = 0;
@@ -281,12 +307,16 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
       const shadow = open ?? chrome.dom?.openOrClosedShadowRoot?.(el as HTMLElement) ?? null;
       if (shadow) {
         if (!open) closedShadowRootsScanned++;
+        opts.onRoot?.(shadow);
         queue.push({ root: shadow, context: open ? 'shadow-open' : 'shadow-closed', hostId: id, documentId: ctx.documentId });
       }
     }
     if (tag === 'iframe') {
       const inner = frameDocument(el as HTMLIFrameElement);
-      if (inner?.documentElement) queue.push({ root: inner, context: 'iframe-same-origin', hostId: id, documentId: id });
+      if (inner?.documentElement) {
+        opts.onRoot?.(inner);
+        queue.push({ root: inner, context: 'iframe-same-origin', hostId: id, documentId: id });
+      }
       else if (!inner) {
         const origin = crossOriginOf(el as HTMLIFrameElement, doc);
         if (origin) skippedFrames.add(origin); // its own content script scans it when its origin is granted
@@ -305,7 +335,7 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
   };
 
   while (queue.length > 0) {
-    const { root, context, hostId, documentId } = queue.shift()!;
+    const { root, context, hostId, documentId, start, alone } = queue.shift()!;
     const ownerDoc = root.nodeType === 9 ? (root as Document) : root.ownerDocument;
     const win = ownerDoc?.defaultView;
     if (!ownerDoc) continue;
@@ -323,10 +353,14 @@ export async function scanDocument(doc: Document, opts: ScanOptions): Promise<Fr
       Object.assign(sheetStats.colorVars, index.stats.colorVars);
     }
     const ctx: Ctx = { win, context, hostId, documentId, index };
-    const walker = ownerDoc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    const walker = ownerDoc.createTreeWalker(start ?? root, NodeFilter.SHOW_ELEMENT);
     const isExcluded = opts.prepareExcluded ? opts.prepareExcluded(root) : opts.isExcluded;
     const viewport = { width: win.innerWidth, height: win.innerHeight };
-    let node: Element | null = walker.nextNode() as Element | null;
+    if (alone && start) {
+      collect(start, ctx); // its shadow root or frame is not walked again: only the element itself may have changed
+      continue;
+    }
+    let node: Element | null = start ?? (walker.nextNode() as Element | null);
 
     while (node) {
       if (opts.signal?.aborted) throw new DOMException('Scan aborted', 'AbortError');

@@ -1,6 +1,7 @@
 // PLAN §5.1: typed discriminated union, validated at runtime. Unknown messages are dropped.
 import type { AxeMeta, AxeRuleSlice } from './a11y';
 import type { ElementSnapshot, FrameMeta } from './snapshot';
+import { DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, type LiveDelta } from './live';
 import { MAX_MOTION_ITEMS, type MotionProbeResult } from './motion';
 import { HANDLER_ROLES, MAX_HANDLER_TARGETS, type HandlerProbeResult } from './handlers';
 import { CONTROL_EDGES, MAX_FORCED_CONTROLS, type ForcedColorsResult } from './forced-colors';
@@ -54,7 +55,10 @@ export type PanelToWorker =
   | { kind: 'cdp/probe-forced-colors'; tabId: number }
   /** Ask which events the custom controls and what is above them listen for (PLAN §8.6). Answered with `cdp/listeners`. */
   | { kind: 'cdp/probe-listeners'; tabId: number }
-  | { kind: 'cdp/release'; tabId: number };
+  | { kind: 'cdp/release'; tabId: number }
+  /** Watch the scanned page and report what changes (PLAN §9.3). `watchId` is the session id of the scan that is on screen. */
+  | { kind: 'watch/start'; tabId: number; watchId: string; debounceMs: number; axe: boolean }
+  | { kind: 'watch/stop'; tabId: number };
 
 export type WorkerToPanel =
   | { kind: 'pong'; at: number }
@@ -68,20 +72,27 @@ export type WorkerToPanel =
   | { kind: 'cdp/keyboard'; tabId: number; result: KeyboardWalk }
   | { kind: 'cdp/motion'; tabId: number; result: MotionProbeResult }
   | { kind: 'cdp/forced-colors'; tabId: number; result: ForcedColorsResult }
-  | { kind: 'cdp/listeners'; tabId: number; result: HandlerProbeResult };
+  | { kind: 'cdp/listeners'; tabId: number; result: HandlerProbeResult }
+  | { kind: 'live/delta'; watchId: string; frameId: number; delta: LiveDelta }
+  /** The page changes faster than it can be read: watching has stopped until the next scan. */
+  | { kind: 'live/busy'; watchId: string };
 
 export type WorkerToContent =
   | ({ kind: 'scan/request'; requestId: string } & PhaseInfo)
   | ({ kind: 'axe/request'; requestId: string } & PhaseInfo)
   | { kind: 'overlay/highlight'; items: OverlayItem[]; scroll: boolean }
   | { kind: 'overlay/clear' }
+  | { kind: 'watch/start'; watchId: string; debounceMs: number; axe: boolean }
+  | { kind: 'watch/stop' }
   /** Answered with `true` once a frame's content script is listening. */
   | { kind: 'content/ping' };
 
 export type ContentToWorker =
   | { kind: 'scan/chunk'; requestId: string; frameId: number; elements: ElementSnapshot[]; done: boolean; meta?: FrameMeta }
   | { kind: 'axe/chunk'; requestId: string; frameId: number; rules: AxeRuleSlice[]; done: boolean; meta?: AxeMeta; error?: string }
-  | { kind: 'scan/progress'; requestId: string; frameId: number; scanned: number };
+  | { kind: 'scan/progress'; requestId: string; frameId: number; scanned: number }
+  | { kind: 'live/delta'; watchId: string; frameId: number; delta: LiveDelta }
+  | { kind: 'live/busy'; watchId: string };
 
 export type UiLintMessage = PanelToWorker | WorkerToPanel | WorkerToContent | ContentToWorker;
 
@@ -148,6 +159,25 @@ function isAxeChunk(v: Record<string, unknown>): boolean {
     (meta === undefined || (isRecord(meta) && isNum(meta.axeMs) && isNum(meta.elementsChecked) && isNum(meta.containerPasses)))
   );
 }
+
+const MAX_DELTA_IDS = 200_000;
+const isIds = (v: unknown): boolean => Array.isArray(v) && v.length <= MAX_DELTA_IDS && v.every((id) => isStr(id) && id.length <= 100);
+const isWatchId = (v: unknown): v is string => isStr(v) && v.length > 0 && v.length <= 100;
+
+function isMoved(v: unknown): boolean {
+  return isRecord(v) && isStr(v.id) && isNum(v.x) && isNum(v.y) && isNum(v.width) && isNum(v.height) && isNum(v.scrollX) && isNum(v.scrollY) && isBool(v.visible);
+}
+
+function isDelta(v: unknown): v is LiveDelta {
+  return (
+    isRecord(v) && isIds(v.replaced) && isIds(v.gone) && Array.isArray(v.elements) && Array.isArray(v.moved) && v.moved.every(isMoved) &&
+    isRecord(v.documentScroll) && isNum(v.documentScroll.scrollWidth) && isNum(v.documentScroll.clientWidth) &&
+    isRecord(v.viewport) && isNum(v.viewport.width) && isNum(v.viewport.height) &&
+    (v.axe === undefined || (Array.isArray(v.axe) && v.axe.every(isAxeRule)))
+  );
+}
+
+const isWatchStart = (v: Record<string, unknown>): boolean => isWatchId(v.watchId) && isNum(v.debounceMs) && v.debounceMs >= DEBOUNCE_MIN_MS && v.debounceMs <= DEBOUNCE_MAX_MS && isBool(v.axe);
 
 function isOverlayItem(v: unknown): v is OverlayItem {
   return isRecord(v) && isStr(v.elementId) && isStr(v.label) && (v.severity === 'critical' || v.severity === 'warning' || v.severity === 'info');
@@ -268,7 +298,10 @@ export function isPanelToWorker(v: unknown): v is PanelToWorker {
     case 'cdp/probe-forced-colors':
     case 'cdp/probe-listeners':
     case 'cdp/release':
+    case 'watch/stop':
       return isNum(v.tabId);
+    case 'watch/start':
+      return isNum(v.tabId) && isWatchStart(v);
     default:
       return false;
   }
@@ -306,6 +339,10 @@ export function isWorkerToPanel(v: unknown): v is WorkerToPanel {
       return isNum(v.tabId) && isForcedColorsResult(v.result);
     case 'cdp/listeners':
       return isNum(v.tabId) && isHandlerResult(v.result);
+    case 'live/delta':
+      return isWatchId(v.watchId) && isNum(v.frameId) && isDelta(v.delta);
+    case 'live/busy':
+      return isWatchId(v.watchId);
     default:
       return false;
   }
@@ -321,7 +358,10 @@ export function isWorkerToContent(v: unknown): v is WorkerToContent {
       return isOverlayItems(v.items) && isBool(v.scroll);
     case 'overlay/clear':
     case 'content/ping':
+    case 'watch/stop':
       return true;
+    case 'watch/start':
+      return isWatchStart(v);
     default:
       return false;
   }
@@ -336,11 +376,15 @@ export function isContentToWorker(v: unknown): v is ContentToWorker {
       return isAxeChunk(v);
     case 'scan/progress':
       return isStr(v.requestId) && isNum(v.frameId) && isNum(v.scanned);
+    case 'live/delta':
+      return isWatchId(v.watchId) && isNum(v.frameId) && isDelta(v.delta);
+    case 'live/busy':
+      return isWatchId(v.watchId);
     default:
       return false;
   }
 }
 
 export const MESSAGE_KINDS: readonly Kind[] = [
-  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state', 'cdp/probe-states', 'cdp/states', 'cdp/walk-keyboard', 'cdp/keyboard', 'cdp/probe-motion', 'cdp/motion', 'cdp/probe-forced-colors', 'cdp/forced-colors', 'cdp/probe-listeners', 'cdp/listeners',
+  'ping', 'permission/check', 'permission/register', 'scan/start', 'pong', 'permission/status', 'scan/progress', 'error', 'scan/request', 'scan/chunk', 'axe/start', 'axe/request', 'axe/chunk', 'overlay/highlight', 'overlay/clear', 'content/ping', 'cdp/emulate', 'cdp/scheme', 'cdp/release', 'cdp/state', 'cdp/probe-states', 'cdp/states', 'cdp/walk-keyboard', 'cdp/keyboard', 'cdp/probe-motion', 'cdp/motion', 'cdp/probe-forced-colors', 'cdp/forced-colors', 'cdp/probe-listeners', 'cdp/listeners', 'watch/start', 'watch/stop', 'live/delta', 'live/busy',
 ];

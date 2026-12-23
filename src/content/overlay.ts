@@ -7,7 +7,8 @@ import type { ElementRegistry } from './element-registry';
 import { registerOverlayHost } from './exclusions';
 import { clipBox, isInView, labelPlacement, OVERLAY_CSS, SEVERITY_COLORS, truncateLabel } from './overlay-geometry';
 
-const HOST_TAG = 'ui-lint-overlay';
+export const OVERLAY_TAG = 'ui-lint-overlay';
+const HOST_TAG = OVERLAY_TAG;
 const REFRESH_MS = 500; // catches layout shifts that fire no scroll or resize event
 
 export interface OverlayBoxState {

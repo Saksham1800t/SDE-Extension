@@ -36,7 +36,7 @@ function Banner({ tone, icon, children, testId }: { tone: 'accent' | 'warn' | 'o
 }
 
 /** Renders whatever the analysis worker has so far; partial results are labelled, never hidden. */
-export function HealthReportView({ scan, onIncludeFrame, onRunViews }: { scan: ScanState; onIncludeFrame?: (origin: string) => Promise<boolean>; onRunViews?: { sizes: () => void; schemes: () => void; states: (targets: StateTarget[]) => void; keyboard: () => void; motion: () => void; forcedColors: () => void; listeners: () => void } }) {
+export function HealthReportView({ scan, onIncludeFrame, onRunViews, liveUpdates = false }: { liveUpdates?: boolean; scan: ScanState; onIncludeFrame?: (origin: string) => Promise<boolean>; onRunViews?: { sizes: () => void; schemes: () => void; states: (targets: StateTarget[]) => void; keyboard: () => void; motion: () => void; forcedColors: () => void; listeners: () => void } }) {
   const [tab, setTab] = useState<Tab>('health');
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const { status, result, scannedElements, error, axe } = scan;
@@ -98,6 +98,11 @@ export function HealthReportView({ scan, onIncludeFrame, onRunViews }: { scan: S
           : status === 'scanning'
             ? `Scanning… ${scannedElements.toLocaleString()} elements so far`
             : `Scan complete · ${scannedElements.toLocaleString()} elements`}
+        {complete && liveUpdates && !scan.live.paused && (
+          <span className="text-fg-3" data-testid="live-status" data-updates={scan.live.updates}>
+            {scan.live.updates === 0 ? ' · following changes' : ` · updated ${scan.live.updates === 1 ? 'once' : `${scan.live.updates} times`} since the scan`}
+          </span>
+        )}
       </p>
 
       {report && (
@@ -132,6 +137,16 @@ export function HealthReportView({ scan, onIncludeFrame, onRunViews }: { scan: S
         {viewportOnly && (
           <Banner tone="accent" icon={<ClockIcon size={16} />} testId="coverage-note">
             Preliminary: this report covers what is on screen. Component groups, the palette and page-wide layout checks are re-evaluated when the full scan finishes, so some findings may change or disappear.
+          </Banner>
+        )}
+        {scan.live.paused && (
+          <Banner tone="warn" icon={<AlertIcon size={16} />} testId="live-paused">
+            The page is busy, so live updates are paused: it changes faster than it can be read again. Press “Rescan” to read it as it is now.
+          </Banner>
+        )}
+        {scan.live.a11yStale && (
+          <Banner tone="accent" icon={<InfoIcon size={16} />} testId="live-a11y-stale">
+            This page is too large to check accessibility again after each change, so those results are from the last full scan. Press “Rescan” to update them.
           </Banner>
         )}
         {a11yRunning && (

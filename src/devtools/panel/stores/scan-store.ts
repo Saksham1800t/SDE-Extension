@@ -21,7 +21,18 @@ export interface AxeState {
   error: string | null;
 }
 
+/** Keeping the report up to date after the scan (PLAN §9.3). */
+export interface LiveState {
+  /** How many times the report has been updated since the scan. */
+  updates: number;
+  /** The page changed faster than it could be read, so it is no longer watched. */
+  paused: boolean;
+  /** A change was taken in without checking accessibility again (a large page): those results are the last full scan's. */
+  a11yStale: boolean;
+}
+
 export interface ScanState {
+  live: LiveState;
   status: ScanStatus;
   axe: AxeState;
   requestId: string | null;
@@ -50,9 +61,11 @@ export interface ScanStoreDeps {
 }
 
 const IDLE_AXE: AxeState = { status: 'idle', error: null };
-const IDLE: ScanState = { status: 'idle', axe: IDLE_AXE, requestId: null, scannedElements: 0, viewportReady: false, result: null, error: null };
+const IDLE_LIVE: LiveState = { updates: 0, paused: false, a11yStale: false };
+const IDLE: ScanState = { live: IDLE_LIVE, status: 'idle', axe: IDLE_AXE, requestId: null, scannedElements: 0, viewportReady: false, result: null, error: null };
 type Chunk = Extract<WorkerToPanel, { kind: 'scan/chunk' }>;
 type AxeChunk = Extract<WorkerToPanel, { kind: 'axe/chunk' }>;
+type Delta = Extract<WorkerToPanel, { kind: 'live/delta' }>;
 
 export function createScanStore({ createWorker, frameGraceMs = 400, timeoutMs = 30_000, axeTimeoutMs = 120_000, now = () => performance.now() }: ScanStoreDeps) {
   let startedAt = 0;
@@ -182,7 +195,7 @@ export function createScanStore({ createWorker, frameGraceMs = 400, timeoutMs = 
       const requestId = `scan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       sid = requestId;
       ensureWorker().postMessage({ kind: 'reset' });
-      state = { status: 'scanning', axe: IDLE_AXE, requestId, scannedElements: 0, viewportReady: false, result: null, error: null };
+      state = { live: IDLE_LIVE, status: 'scanning', axe: IDLE_AXE, requestId, scannedElements: 0, viewportReady: false, result: null, error: null };
       listeners.forEach((l) => l());
       startNative('viewport');
       return requestId;
@@ -227,6 +240,18 @@ export function createScanStore({ createWorker, frameGraceMs = 400, timeoutMs = 
       if (isViewport) return axeViewportDone();
       if (axeGrace) clearTimeout(axeGrace);
       axeGrace = setTimeout(() => axeEnded(false, null), frameGraceMs);
+    },
+
+    /** A watched page changed. Only the scan that is on screen is updated. */
+    onDelta(msg: Delta): void {
+      if (state.status !== 'done' || msg.watchId !== sid) return;
+      ensureWorker().postMessage({ kind: 'delta', frameId: msg.frameId, delta: msg.delta });
+      const a11yStale = state.live.a11yStale || (state.axe.status === 'done' && msg.delta.axe === undefined);
+      set({ live: { ...state.live, updates: state.live.updates + 1, a11yStale } });
+    },
+
+    onBusy(watchId: string): void {
+      if (watchId === sid) set({ live: { ...state.live, paused: true } });
     },
 
     fail(message: string, requestId?: string): void {

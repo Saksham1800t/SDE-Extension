@@ -85,7 +85,7 @@ Measured with `npm run test:stress` and `npm run eval` on a Windows laptop with 
 | Long animation frame caused by the extension during a scan | ≤ 50 ms | 0–165 ms in some runs, with no script attributed; a trace of a throttled 10k scan found no main-thread task over 30 ms (longest: a 21 ms scavenge), so these frames are not reproducible and may be this machine | **not met / unexplained** |
 | axe stage for the **whole** page, 10k nodes, 4× throttle, P95, single request, **before viewport-first** | < 5 s | did not finish within 45 s (4k dense nodes take 4–5 s **unthrottled**) | **not met**, no longer a gate (superseded by the viewport row) |
 | One axe run of a dense page blocks the main thread | ≤ 50 ms | the viewport request is one `axe.run` over ≈ 200 elements: ≈ 1.0 s unthrottled, ≈ 3.7 s at 4×, nearly all of it axe's fixed per-run cost of rebuilding the whole page's tree | **not met** (axe internals) |
-| Incremental rescan per dirty batch | < 50 ms | not implemented (§9.3 is not in the v0.1 build order) | not measured |
+| Incremental rescan per dirty batch | < 50 ms | one-element change, unthrottled: ≈ 17 ms of collection on 1,400 elements and ≈ 60 ms on 5,000; accessibility (pages up to 1,500 elements) adds 150–380 ms (Revision 3.32) | **not met** on large pages or with accessibility; not measured at 4× throttle |
 | Dashboard changing 100 nodes/s | scan completes, no long frame | scans ≈ 750 elements, no long frame | met |
 | Virtualized list while scanned and checked | no stall | ≈ 34–55 fps at 4× throttle | met (no stall) |
 
@@ -761,7 +761,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - Token import/adopt/export (CSS, Tailwind, W3C) (built, Revision 3.7; the stylesheet index, tier 2, is still to do)
 - Typography and spacing analyzers
 - Card and badge clustering (built, Revision 3.6)
-- Settings: rule toggles and thresholds (built, Revision 3.4); score caps (built, Revision 3.27); the debounce setting waits for incremental rescans (§9.3), which are not built
+- Settings: rule toggles and thresholds (built, Revision 3.4); score caps (built, Revision 3.27); the debounce setting and incremental rescans (§9.3) (built, Revision 3.32)
 - Cross-origin frame grants (built, Revision 3.9)
 - APCA advisory, if the license is cleared: **not cleared, not built** (Revision 3.10)
 - Eval corpus: 30 sites (Revision 3.30; 20 before it), with a token set per page where the page has one. All synthetic: the 30 real sites of §13.3 are still to do
@@ -816,6 +816,15 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.32 (from Revision 3.31)
+1. **Incremental rescans (§9.3).** After a scan the report follows the page. The content script watches the document, its open and closed shadow roots and its same-origin frames with a `MutationObserver`, and after the page has been quiet for `mutationDebounceMs` (400 ms; 150 to 2000 ms or manual only, in Settings) reads again only the outermost changed subtrees and their ancestors. Other elements are only checked for having moved or left the page. One message carries the result to the analysis worker, which merges it into the scan and analyses again. A change to a style sheet element, or more than 300 changed elements, reads the whole document.
+   - **When it watches.** Only while a finished report is on screen in an open panel, and never while another check is driving the page (screen sizes, colour schemes, states, keyboard walk, motion, forced colours, key listeners). The panel sends a ping every 20 seconds so the service worker stays alive to pass updates on, and closing the panel tells the page to stop. Nothing is written to the page, and the extension's own highlight overlay is not counted as a change.
+   - **Back-pressure.** Five batches in a row that could not wait for quiet, or that had more changes by the time they were done, stop the watching. The panel says the page is busy and that live updates are paused; a rescan starts them again. A batch is never held longer than three times the debounce (at least 2 s).
+   - **Accessibility is rechecked only up to 1,500 elements** (`liveAxeMaxElements`), a deviation from "only the dirty subtrees". Each `axe.run` walks the whole page: measured at about 0.55 s per run on 5,000 elements, with two runs per batch, which would freeze the page after every change. Above the limit the last full scan's accessibility results are kept (findings on removed elements are dropped) and the report says so. Below it, the whole-document rules run again and the element rules run over the changed subtrees.
+   - **Not noticed:** rules changed only through the style sheet's script interface (`insertRule`, adopted style sheets), a same-origin frame navigating, resizing the window or scrolling, and states such as hover. Cross-origin frames are watched only if they were part of the scan.
+   - **Budget.** The 50 ms per batch of §3 is met only on small pages; see the table. The time is mostly position checks and ancestor reads, and they are time sliced, so they cost wall time rather than long frames. The axe runs are not sliced.
+   - Tests: the batching, the merge of elements and of accessibility results, the message guards and the settings; in the browser, findings appearing and going without a rescan, a style sheet and a shadow-root change, a page that never stops changing, manual only with a remembered debounce, the overlay not counting, and a large page keeping its accessibility results.
 
 ### Revision 3.31 (from Revision 3.30)
 1. **The spacing rule accepts the half step of an 8px grid.** The false positive recorded in Revision 3.30 is fixed: on a page whose grid is 8px, `spacing/off-grid-value` no longer reports 4px (within 0.5px), the usual gap between a label and its input. Only that one value is accepted. 12px and 20px on an 8px grid are still reported (the corpus has a 20px case judged a true positive), as are 3px and 5px, and a 6px grid gets no half step. How the grid itself is detected is unchanged.

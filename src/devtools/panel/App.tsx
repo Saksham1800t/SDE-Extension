@@ -4,6 +4,7 @@ import { resolveConfig, resolveScoring } from '../../analyzers/settings';
 import type { AuditReport } from '../../types/audit';
 import { PORT_NAME, isWorkerToPanel, type PanelToWorker } from '../../types/messages';
 import { HealthReportView } from './components/HealthReportView';
+import { useLiveUpdates } from './live-updates';
 import { PayloadReviewModal } from './components/PayloadReviewModal';
 import { OriginPill, PermissionGate, type GateState } from './components/PermissionGate';
 import { SettingsView, type SeenRule } from './components/SettingsView';
@@ -166,6 +167,12 @@ export function App() {
         case 'cdp/listeners':
           listenersStore.onMessage(raw);
           break;
+        case 'live/delta':
+          scanStore.onDelta(raw);
+          break;
+        case 'live/busy':
+          scanStore.onBusy(raw.watchId);
+          break;
         case 'scan/chunk':
           scanStore.onChunk(raw);
           break;
@@ -223,6 +230,8 @@ export function App() {
   useEffect(() => scanStore.setConfig(resolveConfig(settings), resolveScoring(settings)), [settings]);
 
   const ready = gate.granted && gate.registered;
+  const currentTab = useCallback(() => tabIdRef.current, []);
+  useLiveUpdates({ ready, enabled: settings.manualOnly !== true, debounceMs: resolveConfig(settings).mutationDebounceMs, tabId: currentTab, send });
   const report = scan.result?.report;
   const seenRules: SeenRule[] = [];
   if (report) {
@@ -300,6 +309,8 @@ export function App() {
           onThreshold={settingsStore.setThreshold}
           onCapsEnabled={settingsStore.setCapsEnabled}
           onCap={settingsStore.setCap}
+          onLiveUpdates={settingsStore.setLiveUpdates}
+          onDebounce={settingsStore.setDebounce}
           discovered={report?.discovered ?? null}
           onTokens={settingsStore.setTokens}
           onReset={settingsStore.reset}
@@ -309,7 +320,7 @@ export function App() {
       {/* Kept mounted while settings are open, so the tab you were on is still there when you come back. */}
       <div className={`${showSettings ? 'hidden' : 'flex'} min-h-0 flex-1 flex-col`}>
         {ready ? (
-          <HealthReportView scan={scan} onIncludeFrame={includeFrame} onRunViews={runViews} />
+          <HealthReportView scan={scan} onIncludeFrame={includeFrame} onRunViews={runViews} liveUpdates={settings.manualOnly !== true} />
         ) : (
           <div className="thin-scroll flex flex-1 flex-col overflow-y-auto p-4">
             <PermissionGate state={gate} onRegister={(origin) => send({ kind: 'permission/register', tabId: tabIdRef.current, origin })} />

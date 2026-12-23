@@ -1,20 +1,14 @@
 // The axe-core stage (PLAN §5.2, §8.3). Runs separately from the native scan, in subtree chunks with a
 // yield between them, so the Health Report never waits for it. axe-core is loaded on demand, unmodified.
 import type { AxeResults, NodeResult, Result, RunOptions } from 'axe-core';
-import type { AxeContrastData, AxeImpact, AxeMeta, AxeNodeSlice, AxeRuleSlice } from '../types/a11y';
+import { PAGE_LEVEL_RULES, type AxeContrastData, type AxeImpact, type AxeMeta, type AxeNodeSlice, type AxeRuleSlice } from '../types/a11y';
 import { yieldToMain } from '../utils/yield';
 import { planChunks, planPhasedChunks, type ChunkPlan } from './axe-chunks';
 import type { ElementRegistry } from './element-registry';
 
-export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+export { PAGE_LEVEL_RULES };
 
-/** Rules that need the whole document (landmarks, title, lang...). They run once, not per chunk. */
-export const PAGE_LEVEL_RULES = [
-  'document-title', 'html-has-lang', 'html-lang-valid', 'html-xml-lang-mismatch', 'bypass', 'meta-viewport', 'meta-viewport-large', 'meta-refresh',
-  'landmark-one-main', 'landmark-unique', 'landmark-no-duplicate-banner', 'landmark-no-duplicate-contentinfo', 'landmark-no-duplicate-main',
-  'landmark-banner-is-top-level', 'landmark-contentinfo-is-top-level', 'landmark-main-is-top-level', 'landmark-complementary-is-top-level',
-  'page-has-heading-one', 'region', 'heading-order', 'duplicate-id', 'duplicate-id-active', 'duplicate-id-aria', 'skip-link',
-];
+export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
 
@@ -134,6 +128,46 @@ function childrenOf(el: Element, isExcluded: (e: Element) => boolean): Element[]
   const out: Element[] = [];
   for (const c of el.children) if (!SKIP_TAGS.has(c.tagName) && !isExcluded(c)) out.push(c);
   if (el.shadowRoot) for (const c of el.shadowRoot.children) if (!SKIP_TAGS.has(c.tagName) && !isExcluded(c)) out.push(c);
+  return out;
+}
+
+/**
+ * The checks for parts of a page that changed (PLAN §9.3): element rules over those subtrees, and the whole-document rules again,
+ * because a change anywhere can alter their answer. Elements in other documents (same-origin frames) are left out, as in a full run.
+ */
+export async function runAxeOn(doc: Document, roots: readonly Element[], o: Omit<AxeRunOptions, 'phase' | 'session' | 'onRules'>): Promise<AxeRuleSlice[]> {
+  const mod = await import('axe-core');
+  const axe = mod.default ?? mod;
+  const available = new Set(axe.getRules().map((r) => r.ruleId));
+  const pageRules = PAGE_LEVEL_RULES.filter((id) => available.has(id));
+  const exclude = o.exclusionSelector ? [o.exclusionSelector] : [];
+  const common: RunOptions = { resultTypes: ['violations', 'incomplete', 'passes'], elementRef: true, iframes: false, preload: false };
+  const perChunk: RunOptions = { ...common, runOnly: { type: 'tag', values: AXE_TAGS }, rules: Object.fromEntries(pageRules.map((id) => [id, { enabled: false }])) };
+  const out: AxeRuleSlice[] = [];
+  const passedSent = new Set<string>();
+  const slices = (results: AxeResults) => toSlices(results, { ...o, onRules: () => undefined }, passedSent);
+  const check = () => {
+    if (o.signal?.aborted) throw new DOMException('Axe run aborted', 'AbortError');
+  };
+
+  check();
+  out.push(...slices(await axe.run(doc, { ...common, runOnly: { type: 'rule', values: pageRules } })));
+  const childrenFn = (e: Element) => childrenOf(e, o.isExcluded);
+  for (const root of roots) {
+    if (root.ownerDocument !== doc || !root.isConnected) continue;
+    const top = root === doc.documentElement ? (doc.body ?? root) : root;
+    const plan = planChunks<Element>(top, childrenFn, o.chunkSize);
+    for (const chunk of plan.chunks) {
+      check();
+      await yieldToMain();
+      out.push(...slices(await axe.run({ include: chunk, exclude }, perChunk)));
+    }
+    if (plan.containers.length > 0) {
+      check();
+      const children = plan.containers.flatMap((c) => childrenOf(c, () => false));
+      out.push(...slices(await axe.run({ include: plan.containers, exclude: [...exclude, ...children] }, perChunk)));
+    }
+  }
   return out;
 }
 

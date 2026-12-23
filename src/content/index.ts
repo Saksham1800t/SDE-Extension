@@ -3,7 +3,8 @@
 import { isWorkerToContent, type ContentToWorker, type PhaseInfo } from '../types/messages';
 import { DEFAULT_RULE_CONFIG } from '../types/config';
 import { registry } from './element-registry';
-import { newAxeSession, preloadAxe, runAxe, type AxeSession } from './axe-runner';
+import { newAxeSession, preloadAxe, runAxe, runAxeOn, type AxeSession } from './axe-runner';
+import { createWatcher } from './watcher';
 import { createOverlay } from './overlay';
 import { compileExclusions, createMatcher, DEFAULT_EXCLUSIONS, domSelectorValidator, isExclusionsConfig } from './exclusions';
 import { intersectsViewport } from './scan-utils';
@@ -58,6 +59,16 @@ function sessionFor<S extends { id: string }>(current: S | null, info: PhaseInfo
   return { session: current, next: current };
 }
 
+const watcher = createWatcher({
+  doc: document,
+  registry,
+  exclusions: loadExclusions,
+  checkAxe: (roots, exclusionSelector, isExcluded, signal) =>
+    runAxeOn(document, roots, { registry, exclusionSelector, isExcluded, signal, chunkSize: DEFAULT_RULE_CONFIG.axeChunkSize }),
+  send: (watchId, delta) => send({ kind: 'live/delta', watchId, frameId: UNASSIGNED_FRAME, delta }),
+  busy: (watchId) => void send({ kind: 'live/busy', watchId }),
+});
+
 const onScreen = (el: Element): boolean =>
   intersectsViewport(el.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }, DEFAULT_RULE_CONFIG.viewportMarginPx);
 
@@ -68,6 +79,7 @@ async function runScan(requestId: string, info: PhaseInfo): Promise<void> {
   if (info.phase === 'viewport') preloadAxe(); // the accessibility request follows this one; see preloadAxe
   const { session, next } = sessionFor(scanSession, info, newScanSession);
   scanSession = next;
+  if (info.phase !== 'rest') watcher.begin();
   try {
     const exclusions = await loadExclusions();
     const meta = await scanDocument(document, {
@@ -81,7 +93,11 @@ async function runScan(requestId: string, info: PhaseInfo): Promise<void> {
       viewportFirstMinElements: DEFAULT_RULE_CONFIG.viewportFirstMinElements,
       stylesheetIndex: true,
       signal: ctrl.signal,
-      onChunk: (elements) => void send({ kind: 'scan/chunk', requestId, frameId: UNASSIGNED_FRAME, elements, done: false }),
+      onRoot: watcher.addRoot,
+      onChunk: (elements) => {
+        watcher.track(elements);
+        void send({ kind: 'scan/chunk', requestId, frameId: UNASSIGNED_FRAME, elements, done: false });
+      },
     });
     const frameMeta = { ...meta, context: window === window.top ? ('main' as const) : ('iframe-cross-origin' as const) };
     await send({ kind: 'scan/chunk', requestId, frameId: UNASSIGNED_FRAME, elements: [], done: true, meta: frameMeta });
@@ -135,6 +151,12 @@ if (!globalThis.__uilint) {
     if (raw.kind === 'overlay/highlight') return overlay.show(raw.items, raw.scroll);
     if (raw.kind === 'overlay/clear') return overlay.clear();
     if (parentScansUs()) return;
+    if (raw.kind === 'watch/stop') return watcher.stop();
+    if (raw.kind === 'watch/start') {
+      // A frame that joined after the scan, or was reloaded since, has nothing to compare with.
+      if (scanSession?.id === raw.watchId) watcher.start({ watchId: raw.watchId, debounceMs: raw.debounceMs, axe: raw.axe });
+      return;
+    }
     const info: PhaseInfo = { ...(raw.phase ? { phase: raw.phase } : {}), ...(raw.sessionId !== undefined ? { sessionId: raw.sessionId } : {}) };
     if (raw.kind === 'scan/request') void runScan(raw.requestId, info);
     else void runAxeStage(raw.requestId, info);

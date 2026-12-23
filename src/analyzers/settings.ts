@@ -2,6 +2,7 @@
 // chrome.storage.local and turns them into a RuleConfig for the analyzers, so changing one re-scores the scan already taken.
 import type { RuleConfig, ScoringConfig } from '../types/config';
 import { DEFAULT_RULE_CONFIG, DEFAULT_SCORING_CONFIG } from '../types/config';
+import { DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS } from '../types/live';
 import type { TokenSet } from '../types/tokens';
 import { sanitizeTokenSet } from './token-formats';
 
@@ -19,6 +20,10 @@ export interface Settings {
   caps?: Partial<Record<CapKey, number>>;
   /** The caps are switched off altogether. Absent: they apply. */
   capsOff?: true;
+  /** The report is updated only by rescanning. Absent: it follows the page. */
+  manualOnly?: true;
+  /** How long the page has to be quiet before it is read again, when it differs from the default. */
+  debounceMs?: number;
   /** Design tokens the person imported or adopted; the page is compared with them (PLAN §8.2 tier 3). */
   tokens: TokenSet | null;
 }
@@ -65,6 +70,22 @@ const CAP_DEFAULTS: Record<CapKey, number> = {
 
 export const capDefault = (key: CapKey): number => CAP_DEFAULTS[key];
 
+const clampDebounce = (ms: number): number => Math.min(DEBOUNCE_MAX_MS, Math.max(DEBOUNCE_MIN_MS, Math.round(ms)));
+
+export function withLiveUpdates(settings: Settings, enabled: boolean): Settings {
+  const next = { ...settings };
+  delete next.manualOnly;
+  return enabled ? next : { ...next, manualOnly: true };
+}
+
+export function withDebounce(settings: Settings, ms: number): Settings {
+  if (!Number.isFinite(ms)) return settings;
+  const value = clampDebounce(ms);
+  const next = { ...settings };
+  delete next.debounceMs;
+  return value === DEFAULT_RULE_CONFIG.mutationDebounceMs ? next : { ...next, debounceMs: value };
+}
+
 export interface RuleInfo {
   id: string;
   label: string;
@@ -107,7 +128,7 @@ function clamp(spec: ThresholdSpec, value: number): number {
 /** Turns anything read from storage into valid settings; unknown or broken parts fall back to the defaults. */
 export function sanitizeSettings(raw: unknown): Settings {
   if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_SETTINGS, mutedRules: [...DEFAULT_SETTINGS.mutedRules] };
-  const r = raw as { mutedRules?: unknown; thresholds?: unknown; tokens?: unknown; caps?: unknown; capsOff?: unknown };
+  const r = raw as { mutedRules?: unknown; thresholds?: unknown; tokens?: unknown; caps?: unknown; capsOff?: unknown; manualOnly?: unknown; debounceMs?: unknown };
   const muted = Array.isArray(r.mutedRules) ? [...new Set(r.mutedRules.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length < 200))] : [...DEFAULT_SETTINGS.mutedRules];
   const thresholds: Settings['thresholds'] = {};
   if (typeof r.thresholds === 'object' && r.thresholds !== null) {
@@ -134,12 +155,15 @@ export function sanitizeSettings(raw: unknown): Settings {
     thresholds,
     ...(Object.keys(caps).length > 0 ? { caps } : {}),
     ...(r.capsOff === true ? { capsOff: true as const } : {}),
+    ...(r.manualOnly === true ? { manualOnly: true as const } : {}),
+    ...(typeof r.debounceMs === 'number' && Number.isFinite(r.debounceMs) && clampDebounce(r.debounceMs) !== DEFAULT_RULE_CONFIG.mutationDebounceMs ? { debounceMs: clampDebounce(r.debounceMs) } : {}),
     tokens: sanitizeTokenSet(r.tokens),
   };
 }
 
 export function resolveConfig(settings: Settings): RuleConfig {
-  return { ...DEFAULT_RULE_CONFIG, ...settings.thresholds, mutedRules: [...settings.mutedRules], tokenSet: settings.tokens };
+  const debounce = settings.debounceMs === undefined ? {} : { mutationDebounceMs: settings.debounceMs };
+  return { ...DEFAULT_RULE_CONFIG, ...settings.thresholds, ...debounce, mutedRules: [...settings.mutedRules], tokenSet: settings.tokens };
 }
 
 /** The scoring rules with the person's caps in place. A cap for two or more issues is never above the cap for one. */
@@ -194,5 +218,5 @@ export function withTokens(settings: Settings, tokens: TokenSet | null): Setting
 export function isDefault(settings: Settings): boolean {
   const a = [...settings.mutedRules].sort().join('|');
   const b = [...DEFAULT_SETTINGS.mutedRules].sort().join('|');
-  return a === b && Object.keys(settings.thresholds).length === 0 && !settings.caps && settings.capsOff !== true; // tokens are the person's own data, not a setting to reset
+  return a === b && Object.keys(settings.thresholds).length === 0 && !settings.caps && settings.capsOff !== true && settings.manualOnly !== true && settings.debounceMs === undefined; // tokens are the person's own data, not a setting to reset
 }

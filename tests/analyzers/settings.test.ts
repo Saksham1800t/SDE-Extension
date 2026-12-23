@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { analyze } from '../../src/analyzers';
-import { CAPS, DEFAULT_SETTINGS, isDefault, resolveConfig, resolveScoring, RULE_CATALOG, sanitizeSettings, THRESHOLDS, withCap, withCapsEnabled, withRuleEnabled, withThreshold } from '../../src/analyzers/settings';
+import { CAPS, DEFAULT_SETTINGS, isDefault, resolveConfig, resolveScoring, RULE_CATALOG, sanitizeSettings, THRESHOLDS, withCap, withCapsEnabled, withDebounce, withLiveUpdates, withRuleEnabled, withThreshold } from '../../src/analyzers/settings';
 import { computeScore } from '../../src/analyzers/scoring';
 import type { AuditIssue } from '../../src/types/audit';
 import { createSettingsStore, SETTINGS_KEY } from '../../src/devtools/panel/stores/settings-store';
@@ -59,6 +59,32 @@ describe('score caps', () => {
     expect(s.capsOff).toBe(true);
     expect(sanitizeSettings({ capsOff: 'yes', caps: 'nope' })).toEqual(DEFAULT_SETTINGS);
     expect(sanitizeSettings({ caps: { layoutOne: 80 } })).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe('live update settings', () => {
+  it('follows the page by default, with the configured wait', () => {
+    expect(DEFAULT_SETTINGS.manualOnly).toBeUndefined();
+    expect(resolveConfig(DEFAULT_SETTINGS).mutationDebounceMs).toBe(400);
+  });
+  it('switches to manual only and back', () => {
+    const off = withLiveUpdates(DEFAULT_SETTINGS, false);
+    expect(off.manualOnly).toBe(true);
+    expect(isDefault(off)).toBe(false);
+    expect(withLiveUpdates(off, true)).toEqual(DEFAULT_SETTINGS);
+  });
+  it('keeps the wait in range and forgets the default', () => {
+    expect(withDebounce(DEFAULT_SETTINGS, 1200.4).debounceMs).toBe(1200);
+    expect(withDebounce(DEFAULT_SETTINGS, 1).debounceMs).toBe(150);
+    expect(withDebounce(DEFAULT_SETTINGS, 99999).debounceMs).toBe(2000);
+    expect(withDebounce(withDebounce(DEFAULT_SETTINGS, 900), 400)).toEqual(DEFAULT_SETTINGS);
+    expect(withDebounce(DEFAULT_SETTINGS, Number.NaN)).toBe(DEFAULT_SETTINGS);
+    expect(resolveConfig(withDebounce(DEFAULT_SETTINGS, 900)).mutationDebounceMs).toBe(900);
+  });
+  it('repairs what storage hands back', () => {
+    expect(sanitizeSettings({ manualOnly: true, debounceMs: 5 })).toMatchObject({ manualOnly: true, debounceMs: 150 });
+    expect(sanitizeSettings({ manualOnly: 'yes', debounceMs: '900' })).toEqual(DEFAULT_SETTINGS);
+    expect(sanitizeSettings({ debounceMs: 400 })).toEqual(DEFAULT_SETTINGS);
   });
 });
 

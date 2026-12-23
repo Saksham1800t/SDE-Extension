@@ -53,6 +53,7 @@ export interface RuleConfig {
   targetSizeMin: number;
   targetSizeMobile: number;
   mutationDebounceMs: number; // §9.3
+  liveAxeMaxElements: number; // §9.3: above this, accessibility is not rechecked after each change
   sliceBudgetMs: number; // §9.1
   /** Viewport-first scanning: an element counts as "on screen" if it comes within this many px of the viewport. */
   viewportMarginPx: number;
@@ -115,6 +116,8 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   targetSizeMin: 24,
   targetSizeMobile: 44,
   mutationDebounceMs: 400,
+  // Measured: each axe run costs about half a second on a 5,000-element page, however small the part checked, so larger pages are not rechecked live.
+  liveAxeMaxElements: 1500,
   sliceBudgetMs: 8,
   viewportMarginPx: 200,
   viewportFirstMinElements: 1500,

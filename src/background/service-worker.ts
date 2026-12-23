@@ -11,6 +11,8 @@ import { originToPattern, scriptIdForPattern } from './origin-pattern';
 // The service worker sleeps. Only the requestId -> panel port routing below is kept in memory; it
 // lives as long as the panel's port does, and a fresh connection rebuilds it.
 const scanPorts = new Map<string, chrome.runtime.Port>();
+// Where to send what a watched page reports, by watch id.
+const watchPorts = new Map<string, { port: chrome.runtime.Port; tabId: number }>();
 
 // Debugger sessions belong to the panel that asked for them: when that panel's port goes away, so do they.
 const cdpOwner = new Map<number, chrome.runtime.Port>();
@@ -249,6 +251,21 @@ async function handle(msg: PanelToWorker, port: chrome.runtime.Port): Promise<Wo
       return listeners(msg, port);
     case 'cdp/release':
       return releaseTab(msg.tabId);
+    case 'watch/start':
+      watchPorts.set(msg.watchId, { port, tabId: msg.tabId });
+      return forwardToFrames(msg.tabId, { kind: 'watch/start', watchId: msg.watchId, debounceMs: msg.debounceMs, axe: msg.axe });
+    case 'watch/stop':
+      for (const [id, w] of watchPorts) if (w.port === port) watchPorts.delete(id);
+      return forwardToFrames(msg.tabId, { kind: 'watch/stop' });
+  }
+}
+
+/** A panel went away without saying so: tell the pages it was watching, unless another panel still watches them. */
+function stopWatchingFor(port: chrome.runtime.Port): void {
+  for (const [id, w] of [...watchPorts]) {
+    if (w.port !== port) continue;
+    watchPorts.delete(id);
+    if (![...watchPorts.values()].some((other) => other.tabId === w.tabId)) void forwardToFrames(w.tabId, { kind: 'watch/stop' });
   }
 }
 
@@ -256,6 +273,7 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== PORT_NAME) return;
   port.onDisconnect.addListener(() => {
     for (const [id, p] of scanPorts) if (p === port) scanPorts.delete(id);
+    stopWatchingFor(port);
     for (const [tabId, p] of [...cdpOwner]) if (p === port) void releaseTab(tabId); // never leave a tab resized or being debugged
   });
   port.onMessage.addListener((raw: unknown) => {
@@ -272,7 +290,19 @@ chrome.runtime.onConnect.addListener((port) => {
 
 // Content scripts report with runtime.sendMessage; stamp the real frameId and forward to the panel.
 chrome.runtime.onMessage.addListener((raw: unknown, sender) => {
-  if (!isContentToWorker(raw) || (raw.kind !== 'scan/chunk' && raw.kind !== 'axe/chunk')) return;
+  if (!isContentToWorker(raw)) return;
+  if (raw.kind === 'live/delta' || raw.kind === 'live/busy') {
+    const frameId = sender.frameId ?? 0;
+    try {
+      watchPorts.get(raw.watchId)?.port.postMessage(
+        (raw.kind === 'live/busy' ? raw : { ...raw, frameId, delta: { ...raw.delta, elements: raw.delta.elements.map((e) => ({ ...e, frameId })) } }) satisfies WorkerToPanel,
+      );
+    } catch {
+      watchPorts.delete(raw.watchId); // panel went away
+    }
+    return;
+  }
+  if (raw.kind !== 'scan/chunk' && raw.kind !== 'axe/chunk') return;
   const port = scanPorts.get(raw.requestId);
   if (!port) return;
   const frameId = sender.frameId ?? 0;

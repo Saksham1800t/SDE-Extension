@@ -46,3 +46,11 @@ export interface AxeStage {
 }
 
 export const EMPTY_AXE_STAGE: AxeStage = { status: 'pending', frames: [], elementsChecked: 0, axeMs: 0 };
+
+/** Rules that need the whole document (landmarks, title, lang...). They run once, not per chunk. */
+export const PAGE_LEVEL_RULES = [
+  'document-title', 'html-has-lang', 'html-lang-valid', 'html-xml-lang-mismatch', 'bypass', 'meta-viewport', 'meta-viewport-large', 'meta-refresh',
+  'landmark-one-main', 'landmark-unique', 'landmark-no-duplicate-banner', 'landmark-no-duplicate-contentinfo', 'landmark-no-duplicate-main',
+  'landmark-banner-is-top-level', 'landmark-contentinfo-is-top-level', 'landmark-main-is-top-level', 'landmark-complementary-is-top-level',
+  'page-has-heading-one', 'region', 'heading-order', 'duplicate-id', 'duplicate-id-active', 'duplicate-id-aria', 'skip-link',
+];

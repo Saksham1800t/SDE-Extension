@@ -2,6 +2,7 @@
 // throttled partial analysis lets the Health Report render progressively. The axe stage streams in
 // after the native results and only re-scores; the report never waits for it.
 import { analyze } from '../../analyzers';
+import { mergeAxe, mergeElements } from '../../analyzers/live-merge';
 import type { AxeRuleSlice, AxeStage } from '../../types/a11y';
 import type { Coverage } from '../../types/analysis';
 import type { RuleConfig, ScoringConfig } from '../../types/config';
@@ -125,6 +126,19 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       }
       schedule();
       break;
+    case 'delta': {
+      const f = frames.get(msg.frameId);
+      if (!f) break; // a frame that was not part of the scan has nothing to be merged into
+      const merged = mergeElements(f.elements, msg.delta);
+      f.elements = merged.elements;
+      seen.set(msg.frameId, new Set(merged.elements.map((e) => e.id)));
+      f.documentScroll = msg.delta.documentScroll;
+      f.viewport = msg.delta.viewport;
+      const rules = axeRules.get(msg.frameId);
+      if (rules) axeRules.set(msg.frameId, mergeAxe(rules, msg.delta.axe, merged.stale, merged.gone));
+      flush();
+      break;
+    }
     case 'axe/finish':
       axeStatus = msg.unavailable ? 'unavailable' : 'done';
       flush();
