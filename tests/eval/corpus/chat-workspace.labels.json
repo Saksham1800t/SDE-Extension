@@ -1,0 +1,17 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "chat-workspace",
+  "stack": "messaging app",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "keyboard/clickable-not-focusable",
+      "contains": "#send",
+      "note": "the send control is a div with a click handler and no role or tabindex"
+    }
+  ]
+}

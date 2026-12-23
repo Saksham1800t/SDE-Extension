@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Buttons</title>
+<style>
+body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: #111827; background: #fff; }
+  main { max-width: 800px; margin: 0 auto; padding: 32px 24px; }
+  h1 { font-size: 24px; margin: 0 0 24px; }
+  h2 { font-size: 16px; margin: 24px 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { height: 40px; box-sizing: border-box; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; font: 600 14px system-ui; }
+  .primary { background: #1d4ed8; color: #fff; }
+  .secondary { background: #fff; color: #1d4ed8; border-color: #1d4ed8; }
+  .ghost { background: transparent; color: #374151; }
+  .danger { background: #b91c1c; color: #fff; }
+  button:disabled { background: #e5e7eb; color: #4b5563; border-color: transparent; }
+  .icon { width: 40px; padding: 0; background: #f3f4f6; color: #111827; border-color: #6b7280; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Buttons</h1>
+  <h2>Primary</h2>
+  <div class="row"><button type="button" class="primary">Save</button><button type="button" class="primary">Publish</button><button type="button" class="primary">Share</button><button type="button" class="primary">Duplicate</button><button type="button" class="primary">Move</button></div>
+  <h2>Secondary</h2>
+  <div class="row"><button type="button" class="secondary">Save</button><button type="button" class="secondary">Publish</button><button type="button" class="secondary">Share</button><button type="button" class="secondary">Duplicate</button><button type="button" class="secondary">Move</button></div>
+  <h2>Ghost</h2>
+  <div class="row"><button type="button" class="ghost">Save</button><button type="button" class="ghost">Publish</button><button type="button" class="ghost">Share</button><button type="button" class="ghost">Duplicate</button><button type="button" class="ghost">Move</button></div>
+  <h2>Destructive</h2>
+  <div class="row"><button type="button" class="danger">Save</button><button type="button" class="danger">Publish</button><button type="button" class="danger">Share</button><button type="button" class="danger">Duplicate</button><button type="button" class="danger">Move</button></div>
+  <h2>Disabled</h2>
+  <div class="row"><button type="button" class="primary" disabled>Save</button><button type="button" class="primary" disabled>Publish</button><button type="button" class="primary" disabled>Share</button><button type="button" class="primary" disabled>Duplicate</button></div>
+  <h2>Icon only</h2>
+  <div class="row"><button type="button" class="icon" aria-label="Add">+</button><button type="button" class="icon" aria-label="Remove">−</button><button type="button" class="icon" aria-label="Edit">✎</button><button type="button" class="icon" aria-label="Star">★</button></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "button-variants",
+  "stack": "component library",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": []
+}

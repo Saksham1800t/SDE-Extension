@@ -1,0 +1,22 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "dark-monitor",
+  "stack": "dark dashboard",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "axe/color-contrast",
+      "contains": "#faint",
+      "note": "#475569 on #0f172a is about 2.4:1"
+    },
+    {
+      "ruleId": "axe/button-name",
+      "contains": "#more",
+      "note": "icon button with no text or label"
+    }
+  ]
+}

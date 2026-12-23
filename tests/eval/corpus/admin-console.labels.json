@@ -1,0 +1,33 @@
+{
+  "kind": "synthetic",
+  "verdicts": [
+    {
+      "ruleId": "spacing/off-grid-value",
+      "verdict": "FP",
+      "note": "4px between a label and its input is the usual half step of an 8px system; the arithmetic is right but there is nothing to fix"
+    }
+  ],
+  "id": "admin-console",
+  "stack": "admin panel",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "radius/off-scale",
+      "contains": "#legacy-panel",
+      "note": "a 3px corner where everything else is 8px"
+    },
+    {
+      "ruleId": "component/outlier-multiple",
+      "contains": "#export-btn",
+      "note": "differs in radius, padding and weight from the other toolbar buttons"
+    },
+    {
+      "ruleId": "component/outlier-border-width",
+      "contains": "#f-region",
+      "note": "2px border among 1px inputs"
+    }
+  ]
+}

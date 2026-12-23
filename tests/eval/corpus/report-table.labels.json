@@ -1,0 +1,11 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "report-table",
+  "stack": "reporting dashboard",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": []
+}

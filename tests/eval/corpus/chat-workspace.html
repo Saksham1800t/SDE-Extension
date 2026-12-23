@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Messages</title>
+<style>
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #111827; background: #fff; }
+  .app { display: grid; grid-template-columns: 280px 1fr; height: 100vh; }
+  h1 { font-size: 16px; margin: 0; padding: 16px; }
+  .people { overflow-y: auto; border-right: 1px solid #e5e7eb; }
+  .person { padding: 16px; border-bottom: 1px solid #f3f4f6; }
+  .thread { display: flex; flex-direction: column; min-height: 0; }
+  .messages { flex: 1; overflow-y: auto; padding: 16px; }
+  .bubble { max-width: 420px; margin: 0 0 8px; padding: 8px 16px; border-radius: 16px; background: #f3f4f6; }
+  .composer { display: flex; gap: 8px; padding: 16px; border-top: 1px solid #e5e7eb; }
+  .composer input { flex: 1; height: 40px; box-sizing: border-box; padding: 0 16px; border: 1px solid #6b7280; border-radius: 8px; font: inherit; }
+  #send { display: flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 8px; background: #1d4ed8; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="people" tabindex="0" role="region" aria-label="People">
+    <h1>Messages</h1>
+    <div class="person">Teammate 1</div>
+<div class="person">Teammate 2</div>
+<div class="person">Teammate 3</div>
+<div class="person">Teammate 4</div>
+<div class="person">Teammate 5</div>
+<div class="person">Teammate 6</div>
+<div class="person">Teammate 7</div>
+<div class="person">Teammate 8</div>
+<div class="person">Teammate 9</div>
+<div class="person">Teammate 10</div>
+<div class="person">Teammate 11</div>
+<div class="person">Teammate 12</div>
+<div class="person">Teammate 13</div>
+<div class="person">Teammate 14</div>
+<div class="person">Teammate 15</div>
+<div class="person">Teammate 16</div>
+<div class="person">Teammate 17</div>
+<div class="person">Teammate 18</div>
+<div class="person">Teammate 19</div>
+<div class="person">Teammate 20</div>
+  </div>
+  <div class="thread">
+    <div class="messages" tabindex="0" role="region" aria-label="Conversation">
+      <p class="bubble">Message 1: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 2: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 3: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 4: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 5: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 6: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 7: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 8: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 9: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 10: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 11: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 12: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 13: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 14: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 15: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 16: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 17: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 18: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 19: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 20: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 21: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 22: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 23: the build is green and the notes are in the folder.</p>
+<p class="bubble">Message 24: the build is green and the notes are in the folder.</p>
+    </div>
+    <div class="composer">
+      <input type="text" aria-label="Message" />
+      <div id="send" onclick="void 0">Send</div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

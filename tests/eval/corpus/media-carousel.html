@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Watch next</title>
+<style>
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #111827; background: #fff; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 24px; }
+  h1 { font-size: 24px; margin: 0 0 8px; }
+  h2 { font-size: 20px; margin: 24px 0 8px; }
+  h4 { font-size: 16px; margin: 0 0 8px; }
+  .rail { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; }
+  .title { flex: 0 0 240px; scroll-snap-align: start; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; }
+  .title img { width: 100%; height: auto; border-radius: 8px; }
+  .title p { margin: 8px 0; }
+  .add { height: 36px; padding: 0 16px; border: 1px solid #4b5563; border-radius: 8px; background: #fff; color: #111827; font: 500 14px system-ui; }
+  #add-3 { font-weight: 800; }
+  #rss { display: inline-block; width: 24px; height: 24px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Watch next</h1>
+  <h2>Picked for you</h2>
+  <h4 id="skipped">Because you watched documentaries</h4>
+  <div class="rail" tabindex="0" role="region" aria-label="Picked for you">
+    <article class="title"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='135'%3E%3Crect width='240' height='135' fill='%2364748b'/%3E%3C/svg%3E" alt="Still from film 1" /><p>Film 1</p><button type="button" class="add" id="add-1">Add to list</button></article>
+<article class="title"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='135'%3E%3Crect width='240' height='135' fill='%2364748b'/%3E%3C/svg%3E" alt="Still from film 2" /><p>Film 2</p><button type="button" class="add" id="add-2">Add to list</button></article>
+<article class="title"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='135'%3E%3Crect width='240' height='135' fill='%2364748b'/%3E%3C/svg%3E" alt="Still from film 3" /><p>Film 3</p><button type="button" class="add" id="add-3">Add to list</button></article>
+<article class="title"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='135'%3E%3Crect width='240' height='135' fill='%2364748b'/%3E%3C/svg%3E" alt="Still from film 4" /><p>Film 4</p><button type="button" class="add" id="add-4">Add to list</button></article>
+<article class="title"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='135'%3E%3Crect width='240' height='135' fill='%2364748b'/%3E%3C/svg%3E" alt="Still from film 5" /><p>Film 5</p><button type="button" class="add" id="add-5">Add to list</button></article>
+<article class="title"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='135'%3E%3Crect width='240' height='135' fill='%2364748b'/%3E%3C/svg%3E" alt="Still from film 6" /><p>Film 6</p><button type="button" class="add" id="add-6">Add to list</button></article>
+<article class="title"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='135'%3E%3Crect width='240' height='135' fill='%2364748b'/%3E%3C/svg%3E" alt="Still from film 7" /><p>Film 7</p><button type="button" class="add" id="add-7">Add to list</button></article>
+<article class="title"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='135'%3E%3Crect width='240' height='135' fill='%2364748b'/%3E%3C/svg%3E" alt="Still from film 8" /><p>Film 8</p><button type="button" class="add" id="add-8">Add to list</button></article>
+  </div>
+  <a id="rss" href="#feed"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3" fill="#111827"/></svg></a>
+</main>
+</body>
+</html>

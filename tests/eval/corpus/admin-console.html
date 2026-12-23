@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Admin console</title>
+<style>
+body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: #111827; background: #f3f4f6; }
+  main { padding: 24px; }
+  h1 { font-size: 24px; margin: 0 0 16px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+  .btn { height: 40px; box-sizing: border-box; padding: 0 16px; border: 1px solid #4b5563; border-radius: 8px; background: #fff; color: #111827; font: 500 14px system-ui; }
+  #export-btn { border-radius: 20px; padding: 0 32px; font-weight: 800; }
+  .filters { display: grid; grid-template-columns: repeat(3, 200px); gap: 16px; margin-bottom: 24px; }
+  label { display: block; font-weight: 600; margin-bottom: 4px; }
+  input { width: 100%; box-sizing: border-box; height: 40px; padding: 0 8px; border: 1px solid #6b7280; border-radius: 8px; font: inherit; background: #fff; }
+  #f-region { border-width: 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; padding: 0; list-style: none; }
+  .chips li { padding: 8px 16px; border-radius: 8px; background: #e0e7ff; color: #1e3a8a; }
+  #legacy-panel { padding: 16px; border-radius: 3px; background: #fff; border: 1px solid #d1d5db; max-width: 640px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Accounts</h1>
+  <div class="toolbar">
+    <button type="button" class="btn">Refresh</button>
+    <button type="button" class="btn">Invite</button>
+    <button type="button" class="btn">Archive</button>
+    <button type="button" class="btn">Assign</button>
+    <button type="button" class="btn">Merge</button>
+    <button type="button" class="btn">Tag</button>
+    <button type="button" class="btn" id="export-btn">Export</button>
+  </div>
+  <div class="filters">
+    <div><label for="f-name">Name</label><input id="f-name" type="text" /></div>
+    <div><label for="f-owner">Owner</label><input id="f-owner" type="text" /></div>
+    <div><label for="f-plan">Plan</label><input id="f-plan" type="text" /></div>
+    <div><label for="f-region">Region</label><input id="f-region" type="text" /></div>
+    <div><label for="f-status">Status</label><input id="f-status" type="text" /></div>
+    <div><label for="f-seats">Seats</label><input id="f-seats" type="text" /></div>
+  </div>
+  <ul class="chips">
+    <li>Segment 1</li>
+<li>Segment 2</li>
+<li>Segment 3</li>
+<li>Segment 4</li>
+<li>Segment 5</li>
+<li>Segment 6</li>
+<li>Segment 7</li>
+<li>Segment 8</li>
+<li>Segment 9</li>
+<li>Segment 10</li>
+<li>Segment 11</li>
+<li>Segment 12</li>
+<li>Segment 13</li>
+<li>Segment 14</li>
+<li>Segment 15</li>
+<li>Segment 16</li>
+  </ul>
+  <div id="legacy-panel">Imported records from the previous system are read only.</div>
+</main>
+</body>
+</html>

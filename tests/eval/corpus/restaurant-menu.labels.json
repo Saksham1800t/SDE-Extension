@@ -1,0 +1,20 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "restaurant-menu",
+  "stack": "small business",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "typography/too-many-font-families",
+      "note": "five text families: Georgia, Arial, Verdana, Trebuchet MS, Times New Roman"
+    },
+    {
+      "ruleId": "typography/tight-line-height",
+      "note": "the dish descriptions are set at line-height 1.05"
+    }
+  ]
+}

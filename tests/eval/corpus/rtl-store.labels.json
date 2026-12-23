@@ -1,0 +1,17 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "rtl-store",
+  "stack": "right-to-left commerce",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "axe/image-alt",
+      "contains": "#p4",
+      "note": "product picture with no alt"
+    }
+  ]
+}

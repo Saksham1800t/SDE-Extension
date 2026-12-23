@@ -764,7 +764,7 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 - Settings: rule toggles and thresholds (built, Revision 3.4); score caps (built, Revision 3.27); the debounce setting waits for incremental rescans (§9.3), which are not built
 - Cross-origin frame grants (built, Revision 3.9)
 - APCA advisory, if the license is cleared: **not cleared, not built** (Revision 3.10)
-- Eval corpus: 20 of the 30 sites (Revision 3.10, and the custom-widgets page in Revision 3.17), with a token set per page where the page has one
+- Eval corpus: 30 sites (Revision 3.30; 20 before it), with a token set per page where the page has one. All synthetic: the 30 real sites of §13.3 are still to do
 
 **Exit:** token findings are labeled with their provenance tier; corpus expanded to 30 sites, with precision targets still met.
 
@@ -816,6 +816,12 @@ Weights and bases are tuned against the eval corpus (§13.3), so a site that exp
 ---
 
 ## 16. Changes
+
+### Revision 3.30 (from Revision 3.29)
+1. **Eval corpus at 30 sites (v0.2 exit).** Ten synthetic pages were added, each with its expected defects written down before the first run: `restaurant-menu` (font families, tight line height), `admin-console` (a rare corner radius, a button differing in several properties, a thicker input border), `dark-monitor` (low contrast, a nameless button), `rtl-store` (right-to-left, a missing `alt`), `chat-workspace` (a clickable `div`), `checkout-mobile` (sideways scroll, a shorter input), `media-carousel` (a bolder button, a nameless link, a skipped heading level), and three pages with nothing wrong that try to draw a false positive: `report-table` (a table scrolling on its own, truncated and clamped text, a hidden caption), `button-variants` (primary, secondary, ghost, destructive, disabled and icon buttons) and `hidden-layers` (an off-screen drawer, a closed dialog, a toast, a skip link).
+   - The new pages exercise rules the corpus did not: too many font families, tight line height, rare radius, and the multi-property, border-width, height and font-weight outliers. `typography/off-scale-font-size` stays muted by default and is still not measured.
+   - **Result:** every new seeded defect was found and the three clean pages gave no failing finding. The gate passes. One new false positive: on `admin-console`, `spacing/off-grid-value` reports the 4px gap between a label and its input as off the 8px grid. 4px is the usual half step of an 8px system, so the rule should probably accept it; the page was left as written and the finding labelled FP. The rule is unchanged here.
+   - **What this does not meet.** §13.3 asks for 30 **real** sites judged by two reviewers, plus 20 seeded fixtures. These 30 are all synthetic, written and judged by the same person who wrote the rules. The count in the v0.2 exit is reached; the real-site precision gate is still not run, and these figures say nothing about precision on real pages.
 
 ### Revision 3.29 (from Revision 3.28)
 1. **Baselines as files (v0.5, the JSON import).** Revisions 3.12 and later list "a JSON import" as not built. It is built as moving a baseline between browsers: the Baseline tab has a "Download" button beside the picker and an "Import a baseline file" control. A JSON **report** export is not accepted as a baseline, because it carries no `dedupeKey` and so could not be matched against a later scan; the refusal says so and points to Download.

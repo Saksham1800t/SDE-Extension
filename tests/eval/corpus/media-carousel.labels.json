@@ -1,0 +1,27 @@
+{
+  "kind": "synthetic",
+  "verdicts": [],
+  "id": "media-carousel",
+  "stack": "streaming service",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "seeded": [
+    {
+      "ruleId": "component/outlier-font-weight",
+      "contains": "#add-3",
+      "note": "one bold button among medium ones"
+    },
+    {
+      "ruleId": "axe/link-name",
+      "contains": "#rss",
+      "note": "icon link with no name"
+    },
+    {
+      "ruleId": "axe/heading-order",
+      "contains": "#skipped",
+      "note": "h4 straight after h2"
+    }
+  ]
+}

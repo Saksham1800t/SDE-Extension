@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Service monitor</title>
+<style>
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #e2e8f0; background: #0f172a; }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 24px; }
+  h1 { font-size: 24px; margin: 0 0 8px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; }
+  .card p { margin: 0; color: #cbd5e1; }
+  #more { width: 40px; height: 40px; border: 1px solid #94a3b8; border-radius: 8px; background: transparent; color: #e2e8f0; }
+  #faint { color: #475569; font-size: 13px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Service monitor</h1>
+    <button type="button" id="more"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><circle cx="3" cy="8" r="2" fill="currentColor"/><circle cx="8" cy="8" r="2" fill="currentColor"/><circle cx="13" cy="8" r="2" fill="currentColor"/></svg></button>
+  </header>
+  <div class="grid">
+    <section class="card"><h2>API gateway</h2><p>Healthy. No incidents in the last 30 days.</p></section>
+    <section class="card"><h2>Job queue</h2><p>Healthy. No incidents in the last 30 days.</p></section>
+    <section class="card"><h2>Search index</h2><p>Healthy. No incidents in the last 30 days.</p></section>
+    <section class="card"><h2>File storage</h2><p>Healthy. No incidents in the last 30 days.</p></section>
+  </div>
+  <p id="faint">Figures refresh every sixty seconds and are shown in your local time.</p>
+</main>
+</body>
+</html>
